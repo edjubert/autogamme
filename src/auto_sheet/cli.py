@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -11,7 +13,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="auto_sheet",
         description=(
             "Transcrit une vidéo YouTube de guitare classique (ou un fichier audio local) "
-            "en partition MusicXML et tablature ASCII."
+            "en partition MusicXML/SVG et tablature ASCII."
         ),
     )
     parser.add_argument("source", help="URL YouTube ou chemin d'un fichier audio local")
@@ -21,30 +23,63 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    from .download import download_audio
+    from .download import download_audio, fetch_title
+    from .render import musicxml_to_svg
     from .score import midi_to_musicxml
-    from .tab import write_tab
+    from .tab import extract_notes, write_tab
     from .transcribe import transcribe
 
-    if args.source.startswith("http"):
+    is_url = args.source.startswith("http")
+    title = fetch_title(args.source) if is_url else Path(args.source).stem
+
+    if is_url:
         print(f"Téléchargement de l'audio de {args.source} ...")
         audio = download_audio(args.source, out_dir)
     else:
-        audio = Path(args.source)
-        if not audio.exists():
-            parser.error(f"fichier introuvable: {audio}")
+        source_path = Path(args.source)
+        if not source_path.exists():
+            parser.error(f"fichier introuvable: {source_path}")
+        # On copie le fichier local dans le dossier de sortie pour que la
+        # génération soit autonome.
+        import shutil
+
+        audio = out_dir / source_path.name
+        shutil.copy(source_path, audio)
 
     print(f"Transcription de {audio} ...")
     midi = transcribe(audio, out_dir)
 
     xml = midi_to_musicxml(midi, out_dir / "partition.musicxml")
     tab = write_tab(midi, out_dir / "tablature.tab")
+    try:
+        svg = musicxml_to_svg(xml, out_dir / "partition.svg")
+    except RuntimeError as exc:
+        print(f"Rendu SVG ignoré : {exc}")
+        svg = None
+
+    notes, cell_duration = extract_notes(midi)
+    manifest = {
+        "source": args.source,
+        "title": title,
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+        "files": {
+            "audio": audio.name,
+            "midi": midi.name,
+            "musicxml": xml.name,
+            "tab": tab.name,
+            "svg": svg.name if svg else None,
+        },
+        "cellMs": round(cell_duration * 1000, 1),
+        "noteCount": len(notes),
+    }
+    manifest_path = out_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("Terminé. Fichiers produits :")
-    print(f"  - {audio}")
-    print(f"  - {midi}")
-    print(f"  - {xml}  (partition, à ouvrir dans MuseScore)")
-    print(f"  - {tab}  (tablature ASCII)")
+    for key in ("audio", "midi", "musicxml", "svg", "tab", "manifest"):
+        value = manifest["files"].get(key, "manifest.json") if key != "manifest" else "manifest.json"
+        if value:
+            print(f"  - {out_dir / value}")
     return 0
 
 

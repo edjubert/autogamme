@@ -7,6 +7,20 @@ import subprocess
 from pathlib import Path
 
 
+def fetch_title(url: str) -> str:
+    """Retourne le titre de la vidéo YouTube sans rien télécharger."""
+    yt_dlp = shutil.which("yt-dlp")
+    if yt_dlp is None:
+        return ""
+    result = subprocess.run(
+        [yt_dlp, "--skip-download", "--print", "%(title)s", url],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
+
+
 def download_audio(url: str, out_dir: Path) -> Path:
     """Télécharge la meilleure piste audio de l'URL et la convertit en WAV.
 

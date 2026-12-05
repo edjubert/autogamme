@@ -15,7 +15,7 @@ Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → M
 
 ```bash
 uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -e '.[transcribe,test]'
+uv pip install --python .venv/bin/python -e '.[transcribe,render,test]'
 ```
 
 L'extra `transcribe` installe Basic Pitch (Spotify) plus le backend ONNX
@@ -43,6 +43,29 @@ Produits dans le dossier de sortie :
 ```bash
 .venv/bin/pytest
 ```
+
+## Application macOS (SwiftUI)
+
+Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
+
+- Barre latérale : Recherche (URL + bouton Générer), Historique, Favoris,
+  Accordeur (vue par défaut), Réglages.
+- Détail d'une génération : Partition (SVG rendu par Verovio, affiché dans une
+  WKWebView), Tablature (ASCII avec curseur de lecture), Les deux, Manche
+  (à venir).
+- Lecture : AVAudioPlayer sur la piste d'origine, avec slider et curseur
+  synchronisé sur la tablature.
+- Accordeur : AVAudioEngine + FFT (vDSP), accordages personnalisés avec la
+  liste des morceaux qui les utilisent.
+- Données : `~/Library/Application Support/auto_sheet/` (history.json,
+  tunings.json, settings.json, generations/).
+
+Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
+`noteCount`), lu par l'app.
+
+Build : `cd app/AutoSheetApp && swift build`, ou ouvrir `Package.swift` dans
+Xcode pour produire un `.app` (ajouter alors `NSMicrophoneUsageDescription`
+depuis `app/AutoSheetApp/Info.plist` pour l'accordeur).
 
 ## Limites connues
 
