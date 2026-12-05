@@ -40,18 +40,29 @@ def assign_string_fret(pitch: int, prev_string: int | None = None) -> tuple[int,
     return min(candidates, key=lambda c: (c[1], abs(c[0] - prev_string)))
 
 
-def compute_cell_duration(onsets: list[float]) -> float:
-    """Déduit la durée d'une case de tablature des écarts entre attaques.
+CELLS_PER_LINE = 48
+BIN_SECONDS = 0.01  # résolution de l'histogramme d'attaques
+MIN_BEAT = 0.2  # 300 BPM max
+MAX_BEAT = 1.0  # 60 BPM min
 
-    On prend le plus petit écart significatif entre deux attaques distinctes,
-    borné entre 40 ms et 1 s. C'est plus fiable que l'estimation de tempo sur
-    un MIDI clairsemé.
+
+def compute_cell_duration(onsets: list[float]) -> float:
+    """Estime la pulsation par autocorrélation des attaques, puis la case.
+
+    Une case vaut un quart de pulsation (double croche). Retourne 0.25 s si
+    le morceau a moins de 4 attaques.
     """
-    distinct = sorted(set(round(t, 3) for t in onsets))
-    diffs = [b - a for a, b in zip(distinct, distinct[1:]) if b - a > 0.02]
-    if not diffs:
+    if len(onsets) < 4:
         return 0.25
-    return max(0.04, min(1.0, min(diffs)))
+    size = int(max(onsets) / BIN_SECONDS) + 1
+    hist = [0] * size
+    for t in onsets:
+        hist[int(t / BIN_SECONDS)] += 1
+    lags = range(int(MIN_BEAT / BIN_SECONDS), int(MAX_BEAT / BIN_SECONDS) + 1)
+    scores = {lag: sum(hist[i] * hist[i + lag] for i in range(size - lag)) for lag in lags}
+    best = max(scores.values())
+    beat = min(lag for lag, score in scores.items() if score >= 0.9 * best) * BIN_SECONDS
+    return beat / 4
 
 
 def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
@@ -86,9 +97,13 @@ def render_tab(notes: list[TabNote], cell_duration: float) -> str:
         cells.setdefault(round(note.start / cell_duration), []).append(note)
     max_cell = max(cells)
     width = 3
-    lines = [f"# accordage standard, une case = {cell_duration * 1000:.0f} ms"]
+    tempo_estime = 60.0 / (cell_duration * 4)
+    lines = [
+        f"# accordage standard, une case = {cell_duration * 1000:.0f} ms "
+        f"(tempo estimé ~{tempo_estime:.0f} BPM, une case = double croche)"
+    ]
     for string in reversed(range(len(TUNING))):
-        row = [STRING_NAMES[string] + "|"]
+        row = []
         for cell in range(max_cell + 1):
             frets = cells.get(cell, [])
             on_string = [n for n in frets if n.string == string]
@@ -96,7 +111,10 @@ def render_tab(notes: list[TabNote], cell_duration: float) -> str:
                 row.append(str(max(n.fret for n in on_string)).ljust(width - 1) + "-")
             else:
                 row.append("-" * width)
-        lines.append("".join(row))
+        for i in range(0, len(row), CELLS_PER_LINE):
+            chunk = "".join(row[i : i + CELLS_PER_LINE])
+            prefix = STRING_NAMES[string] + "|" if i == 0 else " |"
+            lines.append(prefix + chunk)
     return "\n".join(lines) + "\n"
 
 

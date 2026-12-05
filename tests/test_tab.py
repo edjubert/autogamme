@@ -8,6 +8,7 @@ from auto_sheet.tab import (
     MAX_FRET,
     TUNING,
     assign_string_fret,
+    compute_cell_duration,
     extract_notes,
     render_tab,
     write_tab,
@@ -34,6 +35,16 @@ def test_out_of_range_returns_none():
     assert assign_string_fret(TUNING[-1] + MAX_FRET + 1) is None  # au-delà de la 24e frette
 
 
+def test_cell_duration_from_onset_autocorrelation():
+    # attaques toutes les 0.25 s : pulsation à 0.25 s, une case = 0.0625 s
+    onsets = [i * 0.25 for i in range(8)]
+    assert compute_cell_duration(onsets) == 0.0625
+    # attaques toutes les 0.5 s : une case = 0.125 s
+    assert compute_cell_duration([i * 0.5 for i in range(6)]) == 0.125
+    # moins de 4 attaques : valeur par défaut
+    assert compute_cell_duration([0.0, 0.5]) == 0.25
+
+
 def test_render_tab_from_synthetic_midi(tmp_path: Path):
     midi = pretty_midi.PrettyMIDI()
     instrument = pretty_midi.Instrument(program=24)  # guitare nylon
@@ -45,7 +56,7 @@ def test_render_tab_from_synthetic_midi(tmp_path: Path):
 
     notes, cell = extract_notes(midi_path)
     assert [(n.pitch, n.string, n.fret) for n in notes] == [(64, 5, 0), (60, 4, 1)]
-    assert cell == 0.5  # écart entre les deux attaques
+    assert cell == 0.25  # moins de 4 attaques : valeur par défaut
 
     text = render_tab(notes, cell)
     assert text.splitlines()[1].startswith("e|")
