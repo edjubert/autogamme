@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 64" width="272" height="64" role="img" aria-labelledby="t">
+  <title id="t">auto_sheet</title>
+  <!-- G3: detailed (large size): six tuning pegs, rosette ring, bridge. Head pegs vanish at favicon size, silhouette stays valid -->
+  <g id="icon" stroke-linecap="round">
+    <path d="M32 28C40 28 43 32 42 37C41 41 38 42 38 44C38 46 49 47 49 54C49 60 41 61 32 61C23 61 15 60 15 54C15 47 26 46 26 44C26 42 23 41 22 37C21 32 24 28 32 28Z" fill="none" stroke="#3B82F6" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M25 53H39" stroke="#3B82F6" stroke-width="3"/>
+    <path d="M37 38V14" stroke="#3B82F6" stroke-width="3"/>
+    <path d="M31.5 5H34M31.5 8.5H34M31.5 12H34M40 5H42.5M40 8.5H42.5M40 12H42.5" stroke="#3B82F6" stroke-width="1.8"/>
+    <rect x="34" y="2" width="6" height="13" rx="1.5" fill="#3B82F6"/>
+    <ellipse cx="31" cy="38" rx="9" ry="7.2" fill="none" stroke="#F59E0B" stroke-width="1.2" transform="rotate(-20 31 38)"/>
+    <ellipse cx="31" cy="38" rx="5.8" ry="4.5" fill="#F59E0B" transform="rotate(-20 31 38)"/>
+  </g>
+  <text x="76" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="30" font-weight="700" fill="#64748B">auto<tspan fill="#F59E0B">_</tspan>sheet</text>
+</svg>

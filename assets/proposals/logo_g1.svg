@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 64" width="272" height="64" role="img" aria-labelledby="t">
+  <title id="t">auto_sheet</title>
+  <!-- G1: classical guitar as a quarter note. Thin body outline, amber soundhole = note head, neck + capsule head = stem -->
+  <g id="icon">
+    <path d="M32 28C40 28 43 32 42 37C41 41 38 42 38 44C38 46 49 47 49 54C49 60 41 61 32 61C23 61 15 60 15 54C15 47 26 46 26 44C26 42 23 41 22 37C21 32 24 28 32 28Z" fill="none" stroke="#3B82F6" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M26 54H38" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M37 38V11" stroke="#3B82F6" stroke-width="3.5"/>
+    <rect x="33.5" y="2" width="7" height="11" rx="3" fill="#3B82F6"/>
+    <ellipse cx="31" cy="38" rx="6.5" ry="5" fill="#F59E0B" transform="rotate(-20 31 38)"/>
+  </g>
+  <text x="76" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="30" font-weight="700" fill="#64748B">auto<tspan fill="#F59E0B">_</tspan>sheet</text>
+</svg>
