@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .tab import STRING_NAMES, build_cells, extract_notes
+from .tab import STRING_NAMES, TabNote, build_cells, extract_notes
 
 CELLS_PER_SYSTEM = 16  # une mesure 4/4 en doubles croches
 
 
-def tab_to_pdf(midi_path: Path, out_path: Path, title: str = "tablature") -> Path:
+def tab_to_pdf(
+    midi_path: Path,
+    out_path: Path,
+    title: str = "tablature",
+    *,
+    tablature: tuple[list[TabNote], float] | None = None,
+) -> Path:
     """Dessine la tablature du MIDI dans un PDF A4 portrait."""
     try:
         from reportlab.lib.pagesizes import A4
@@ -20,7 +26,7 @@ def tab_to_pdf(midi_path: Path, out_path: Path, title: str = "tablature") -> Pat
             "pip install 'auto_sheet[render]'"
         ) from exc
 
-    notes, cell_duration = extract_notes(midi_path)
+    notes, cell_duration = tablature if tablature is not None else extract_notes(midi_path)
     cells = build_cells(notes, cell_duration)
     max_cell = max(cells) if cells else 0
 
@@ -44,12 +50,20 @@ def tab_to_pdf(midi_path: Path, out_path: Path, title: str = "tablature") -> Pat
             if system > 0:
                 pdf.showPage()
             pdf.setFont("Helvetica-Bold", 11)
+            pdf.saveState()
+            clip = pdf.beginPath()
+            clip.rect(margin, page_h - margin, usable_w - 28, 28)
+            pdf.clipPath(clip, stroke=0)
             pdf.drawString(margin, page_h - margin + 12, title)
+            pdf.restoreState()
             pdf.setFont("Helvetica", 8)
             pdf.drawRightString(
                 page_w - margin, page_h - margin + 12, f"page {system // systems_per_page + 1}"
             )
         y_top = page_h - margin - 34 - row_in_page * system_h
+        if not notes:
+            pdf.drawString(margin, y_top, "Aucune note détectée.")
+            break
         # Les 6 lignes, de la corde aiguë (haut) à la corde grave (bas).
         for row in range(6):
             y = y_top - row * line_gap
@@ -73,6 +87,9 @@ def tab_to_pdf(midi_path: Path, out_path: Path, title: str = "tablature") -> Pat
                 per_string[note.string] = max(per_string.get(note.string, -1), note.fret)
             for string, fret in per_string.items():
                 y = y_top - (5 - string) * line_gap
+                pdf.setFillGray(1)
+                pdf.rect(x + cell_w / 2 - 6, y - 4, 12, 8, fill=1, stroke=0)
+                pdf.setFillGray(0)
                 pdf.setFont("Helvetica", 7)
                 pdf.drawCentredString(x + cell_w / 2, y - 2.5, str(fret))
 
