@@ -22,7 +22,7 @@ transcribe = [
     "resampy>=0.4",
     "setuptools<81",
 ]
-render = ["verovio>=4"]
+render = ["verovio>=4", "reportlab>=4"]
 test = ["pytest>=8"]
 
 [project.scripts]

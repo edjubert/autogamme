@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 64" width="272" height="64" role="img" aria-labelledby="t">
   <title id="t">auto_sheet</title>
-  <!-- G2: bold, rounder body and larger hole; built to survive 16-32 px -->
+  <!-- G2: bold geometric version. Straight capsule headstock = flag; built to survive 16-32 px -->
   <g id="icon">
     <path d="M32 27C41 27 45 32 44 38C43 43 48 45 48.5 52C49 58 42 61 32 61C22 61 15 58 15.5 52C16 45 21 43 20 38C19 32 23 27 32 27Z" fill="none" stroke="#3B82F6" stroke-width="3.5" stroke-linejoin="round"/>
-    <path d="M38 41V12" stroke="#3B82F6" stroke-width="4.5"/>
-    <rect x="33" y="2" width="10" height="11" rx="2" fill="#3B82F6"/>
+    <path d="M38 41V10" stroke="#3B82F6" stroke-width="4.5"/>
+    <path d="M38.5 9.5L50 21" stroke="#3B82F6" stroke-width="6.5" stroke-linecap="round"/>
     <ellipse cx="30" cy="41" rx="8" ry="6.2" fill="#F59E0B" transform="rotate(-20 30 41)"/>
   </g>
   <text x="76" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="30" font-weight="700" fill="#64748B">auto<tspan fill="#F59E0B">_</tspan>sheet</text>

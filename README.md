@@ -35,8 +35,12 @@ Produits dans le dossier de sortie :
 
 - `audio.wav` : piste audio extraite
 - `transcription.mid` : MIDI transcrit
-- `partition.musicxml` : partition, à ouvrir dans MuseScore (qui peut aussi l'exporter en PDF)
-- `tablature.tab` : tablature ASCII, accordage standard
+- `partition.musicxml` : partition (instrument Guitare, clé de sol 8vb, tempo estimé),
+  à ouvrir dans MuseScore
+- `partition.svg` : rendu vectoriel de la partition (Verovio), affiché dans l'app
+- `tablature.pdf` : tablature en PDF (reportlab), affichée dans l'app
+- `tablature.tab` : tablature ASCII (repli), accordage standard
+- `manifest.json` : métadonnées lues par l'app (titre, fichiers, `cellMs`, `bpm`, `noteCount`)
 
 ## Tests
 
@@ -51,8 +55,8 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
 - Barre latérale : Recherche (URL + bouton Générer), Historique, Favoris,
   Accordeur (vue par défaut), Réglages.
 - Détail d'une génération : Partition (SVG rendu par Verovio, affiché dans une
-  WKWebView), Tablature (ASCII avec curseur de lecture), Les deux, Manche
-  (à venir).
+  WKWebView), Tablature (PDF rendu par reportlab, affiché via PDFKit, avec
+  repli sur l'ASCII et curseur de lecture), Les deux, Manche (à venir).
 - Lecture : AVAudioPlayer sur la piste d'origine, avec slider et curseur
   synchronisé sur la tablature.
 - Accordeur : AVAudioEngine + FFT (vDSP), accordages personnalisés avec la

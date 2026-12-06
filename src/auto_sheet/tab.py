@@ -88,13 +88,19 @@ def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
     return notes, cell_duration
 
 
+def build_cells(notes: list[TabNote], cell_duration: float) -> dict[int, list[TabNote]]:
+    """Regroupe les notes par case de la grille (index = round(start / cell))."""
+    cells: dict[int, list[TabNote]] = {}
+    for note in notes:
+        cells.setdefault(round(note.start / cell_duration), []).append(note)
+    return cells
+
+
 def render_tab(notes: list[TabNote], cell_duration: float) -> str:
     """Rend les notes en tablature ASCII, sur une grille régulière."""
     if not notes:
         return "Aucune note détectée.\n"
-    cells: dict[int, list[TabNote]] = {}
-    for note in notes:
-        cells.setdefault(round(note.start / cell_duration), []).append(note)
+    cells = build_cells(notes, cell_duration)
     max_cell = max(cells)
     width = 3
     tempo_estime = 60.0 / (cell_duration * 4)

@@ -38,6 +38,7 @@ struct ManifestFiles: Codable {
     var musicxml: String
     var tab: String
     var svg: String?
+    var tabPdf: String?
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.

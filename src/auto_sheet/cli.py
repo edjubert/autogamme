@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     from .render import musicxml_to_svg
     from .score import midi_to_musicxml
     from .tab import extract_notes, write_tab
+    from .tab_pdf import tab_to_pdf
     from .transcribe import transcribe
 
     is_url = args.source.startswith("http")
@@ -49,15 +50,22 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Transcription de {audio} ...")
     midi = transcribe(audio, out_dir)
 
-    xml = midi_to_musicxml(midi, out_dir / "partition.musicxml")
+    notes, cell_duration = extract_notes(midi)
+    bpm = 60.0 / (cell_duration * 4)
+
+    xml = midi_to_musicxml(midi, out_dir / "partition.musicxml", title=title, bpm=bpm)
     tab = write_tab(midi, out_dir / "tablature.tab")
     try:
         svg = musicxml_to_svg(xml, out_dir / "partition.svg")
     except RuntimeError as exc:
         print(f"Rendu SVG ignoré : {exc}")
         svg = None
+    try:
+        tab_pdf = tab_to_pdf(midi, out_dir / "tablature.pdf", title=title)
+    except RuntimeError as exc:
+        print(f"Rendu PDF de la tablature ignoré : {exc}")
+        tab_pdf = None
 
-    notes, cell_duration = extract_notes(midi)
     manifest = {
         "source": args.source,
         "title": title,
@@ -68,18 +76,21 @@ def main(argv: list[str] | None = None) -> int:
             "musicxml": xml.name,
             "tab": tab.name,
             "svg": svg.name if svg else None,
+            "tabPdf": tab_pdf.name if tab_pdf else None,
         },
         "cellMs": round(cell_duration * 1000, 1),
         "noteCount": len(notes),
+        "bpm": round(bpm, 1),
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("Terminé. Fichiers produits :")
-    for key in ("audio", "midi", "musicxml", "svg", "tab", "manifest"):
-        value = manifest["files"].get(key, "manifest.json") if key != "manifest" else "manifest.json"
+    for key in ("audio", "midi", "musicxml", "svg", "tab", "tabPdf"):
+        value = manifest["files"].get(key)
         if value:
             print(f"  - {out_dir / value}")
+    print(f"  - {manifest_path}")
     return 0
 
 

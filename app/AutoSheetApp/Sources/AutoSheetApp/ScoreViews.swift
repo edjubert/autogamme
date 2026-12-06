@@ -1,4 +1,5 @@
 import SwiftUI
+import PDFKit
 import WebKit
 
 /// Affiche le SVG Verovio de la partition dans une WKWebView.
@@ -20,6 +21,28 @@ private struct WKWebViewWrapper: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+
+/// Tablature PDF (rendu reportlab côté moteur), affichée via PDFKit.
+struct TabPDFView: View {
+    let url: URL
+
+    var body: some View {
+        PDFViewWrapper(url: url)
+    }
+}
+
+private struct PDFViewWrapper: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.document = PDFDocument(url: url)
+        view.autoScales = true
+        return view
+    }
+
+    func updateNSView(_ nsView: PDFView, context: Context) {}
 }
 
 /// Tablature ASCII avec surlignage de la case courante (curseur de lecture).

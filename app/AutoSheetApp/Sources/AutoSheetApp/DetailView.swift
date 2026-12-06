@@ -101,7 +101,11 @@ struct DetailView: View {
                 placeholder("Pas de rendu SVG (installe l'extra 'render' du moteur).")
             }
         case .tab:
-            tabView(cursorCell: cursorCell)
+            if let pdfName = files.tabPdf, FileManager.default.fileExists(atPath: store.file(generation, pdfName).path) {
+                TabPDFView(url: store.file(generation, pdfName))
+            } else {
+                tabView(cursorCell: cursorCell)
+            }
         case .both:
             HSplitView {
                 if let svg = files.svg {
@@ -109,7 +113,11 @@ struct DetailView: View {
                 } else {
                     placeholder("Pas de rendu SVG.")
                 }
-                tabView(cursorCell: cursorCell)
+                if let pdfName = files.tabPdf, FileManager.default.fileExists(atPath: store.file(generation, pdfName).path) {
+                    TabPDFView(url: store.file(generation, pdfName))
+                } else {
+                    tabView(cursorCell: cursorCell)
+                }
             }
         case .neck:
             placeholder("Le manche de guitare arrive plus tard.")
