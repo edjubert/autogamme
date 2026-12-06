@@ -1,3 +1,4 @@
+import PDFKit
 import SwiftUI
 
 struct DetailView: View {
@@ -12,10 +13,16 @@ struct DetailView: View {
         var id: String { rawValue }
     }
 
-    @State private var mode: DisplayMode = .both
-    @StateObject private var player = Player()
+    private struct DisplayAssets {
+        let generationID: UUID
+        let svg: URL?
+        let pdf: PDFDocument?
+        let tablature: Tablature?
+    }
 
-    private var files: ManifestFiles { generation.manifest.files }
+    @State private var mode: DisplayMode = .both
+    @State private var assets: DisplayAssets?
+    @StateObject private var player = Player()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,8 +46,12 @@ struct DetailView: View {
                 .padding(.vertical, 8)
         }
         .navigationTitle(generation.manifest.title)
-        .onAppear {
-            player.load(url: store.file(generation, files.audio))
+        .task(id: generation.id) {
+            loadAssets()
+        }
+        .onDisappear {
+            player.unload()
+            assets = nil
         }
     }
 
@@ -63,7 +74,7 @@ struct DetailView: View {
             }
             Spacer()
             Picker("Accordage", selection: Binding(
-                get: { generation.tuningId },
+                get: { store.tuning(id: generation.tuningId).id },
                 set: { store.setTuning($0, for: generation.id) }
             )) {
                 ForEach(store.tunings) { tuning in
@@ -73,8 +84,7 @@ struct DetailView: View {
             .frame(width: 200)
             Button {
                 store.pendingTuningId = generation.tuningId
-                store.detailGeneration = nil
-                store.selectedSidebar = .tuner
+                store.selectSidebar(.tuner)
             } label: {
                 Label("Accorder la guitare", systemImage: "tuningfork")
             }
@@ -85,6 +95,7 @@ struct DetailView: View {
                     .foregroundStyle(generation.favorite ? .yellow : .primary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(generation.favorite ? "Retirer des favoris" : "Ajouter aux favoris")
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 8)
@@ -92,80 +103,121 @@ struct DetailView: View {
 
     @ViewBuilder
     private var content: some View {
-        let cursorCell = Int(player.currentTime * 1000 / max(generation.manifest.cellMs, 1))
-        switch mode {
-        case .sheet:
-            if let svg = files.svg {
-                ScoreWebView(url: store.file(generation, svg))
-            } else {
-                placeholder("Pas de rendu SVG (installe l'extra 'render' du moteur).")
-            }
-        case .tab:
-            if let pdfName = files.tabPdf, FileManager.default.fileExists(atPath: store.file(generation, pdfName).path) {
-                TabPDFView(url: store.file(generation, pdfName))
-            } else {
-                tabView(cursorCell: cursorCell)
-            }
-        case .both:
-            HSplitView {
-                if let svg = files.svg {
-                    ScoreWebView(url: store.file(generation, svg))
-                } else {
-                    placeholder("Pas de rendu SVG.")
+        if let assets, assets.generationID == generation.id {
+            switch mode {
+            case .sheet:
+                sheetView(assets)
+            case .tab:
+                tabView(assets)
+            case .both:
+                HSplitView {
+                    sheetView(assets)
+                    tabView(assets)
                 }
-                if let pdfName = files.tabPdf, FileManager.default.fileExists(atPath: store.file(generation, pdfName).path) {
-                    TabPDFView(url: store.file(generation, pdfName))
-                } else {
-                    tabView(cursorCell: cursorCell)
-                }
+            case .neck:
+                placeholder("Le manche de guitare arrive plus tard.")
             }
-        case .neck:
-            placeholder("Le manche de guitare arrive plus tard.")
+        } else {
+            ProgressView()
         }
     }
 
-    private func tabView(cursorCell: Int) -> some View {
-        Group {
-            if let text = try? String(contentsOf: store.file(generation, files.tab), encoding: .utf8) {
-                TabScoreView(text: text, cellMs: generation.manifest.cellMs, cursorCell: cursorCell)
-            } else {
-                placeholder("Tablature illisible.")
-            }
+    @ViewBuilder
+    private func sheetView(_ assets: DisplayAssets) -> some View {
+        if let svg = assets.svg {
+            ScoreWebView(url: svg).id(svg)
+        } else {
+            placeholder("Le rendu SVG de la partition est indisponible.")
         }
+    }
+
+    @ViewBuilder
+    private func tabView(_ assets: DisplayAssets) -> some View {
+        let cell = cursorCell(in: assets.tablature)
+        if let pdf = assets.pdf {
+            TabPDFView(document: pdf, cursorCell: cell)
+        } else if let tablature = assets.tablature {
+            TabScoreView(tablature: tablature, cursorCell: cell)
+        } else {
+            placeholder("Aucune tablature lisible.")
+        }
+    }
+
+    private func cursorCell(in tablature: Tablature?) -> Int? {
+        let cellMs = generation.manifest.cellMs
+        guard player.duration > 0, generation.manifest.noteCount > 0, cellMs > 0,
+              let cell = Int(exactly: (player.currentTime * 1000 / cellMs).rounded(.toNearestOrEven)),
+              cell >= 0 else { return nil }
+        if let tablature, cell >= tablature.cellCount { return nil }
+        return cell
+    }
+
+    private func loadAssets() {
+        guard !Task.isCancelled else { return }
+        let files = generation.manifest.files
+        var pdf: PDFDocument?
+        if let url = existingFile(files.tabPdf), let document = PDFDocument(url: url),
+           !document.isLocked, document.pageCount > 0 {
+            pdf = document
+        }
+        var tablature: Tablature?
+        if let url = existingFile(files.tab), let text = try? String(contentsOf: url, encoding: .utf8),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            tablature = Tablature(text: text)
+        }
+        assets = DisplayAssets(generationID: generation.id, svg: existingFile(files.svg), pdf: pdf, tablature: tablature)
+        player.load(url: existingFile(files.audio))
+    }
+
+    private func existingFile(_ name: String?) -> URL? {
+        guard let name else { return nil }
+        let url = store.file(generation, name)
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        return url
     }
 
     private func placeholder(_ message: String) -> some View {
         Text(message)
             .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var playerBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                player.toggle()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title2)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Button {
+                    player.toggle()
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.title2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(player.isPlaying ? "Mettre en pause" : "Lancer la lecture")
+                .disabled(player.duration == 0)
+                Slider(
+                    value: Binding(
+                        get: { player.currentTime },
+                        set: { player.seek(to: $0) }
+                    ),
+                    in: 0...max(player.duration, 0.001)
+                )
+                .accessibilityLabel("Position de lecture")
+                .disabled(player.duration == 0)
+                Text("\(format(player.currentTime)) / \(format(player.duration))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 110, alignment: .trailing)
             }
-            .buttonStyle(.plain)
-            .disabled(player.duration == 0)
-            Slider(
-                value: Binding(
-                    get: { player.currentTime },
-                    set: { player.seek(to: $0) }
-                ),
-                in: 0...max(player.duration, 0.001)
-            )
-            Text("\(format(player.currentTime)) / \(format(player.duration))")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 110, alignment: .trailing)
+            if let error = player.errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
     private func format(_ seconds: Double) -> String {
-        let minutes = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%d:%02d", minutes, secs)
+        let elapsed = Int(exactly: seconds.rounded(.down)) ?? 0
+        return "\(elapsed / 60):\(String(format: "%02d", elapsed % 60))"
     }
 }
