@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,7 +22,12 @@ class TabNote:
     fret: int
 
 
-def assign_string_fret(pitch: int, prev_string: int | None = None) -> tuple[int, int] | None:
+def assign_string_fret(
+    pitch: int,
+    prev_string: int | None = None,
+    *,
+    used_strings: Collection[int] = (),
+) -> tuple[int, int] | None:
     """Choisit (corde, frette) pour une hauteur MIDI.
 
     On prend la frette la plus basse possible. En cas d'égalité, on préfère la
@@ -31,7 +37,7 @@ def assign_string_fret(pitch: int, prev_string: int | None = None) -> tuple[int,
     candidates = [
         (string, pitch - open_pitch)
         for string, open_pitch in enumerate(TUNING)
-        if 0 <= pitch - open_pitch <= MAX_FRET
+        if string not in used_strings and 0 <= pitch - open_pitch <= MAX_FRET
     ]
     if not candidates:
         return None
@@ -49,18 +55,17 @@ MAX_BEAT = 1.0  # 60 BPM min
 def compute_cell_duration(onsets: list[float]) -> float:
     """Estime la pulsation par autocorrélation des attaques, puis la case.
 
-    Une case vaut un quart de pulsation (double croche). Retourne 0.25 s si
-    le morceau a moins de 4 attaques.
+    Une case vaut un quart de pulsation (double croche). Retourne 0.25 s
+    sans attaques distinctes suffisamment nombreuses ou périodiques.
     """
-    if len(onsets) < 4:
+    bins = {round(t / BIN_SECONDS) for t in onsets}
+    if len(bins) < 4:
         return 0.25
-    size = int(max(onsets) / BIN_SECONDS) + 1
-    hist = [0] * size
-    for t in onsets:
-        hist[int(t / BIN_SECONDS)] += 1
-    lags = range(int(MIN_BEAT / BIN_SECONDS), int(MAX_BEAT / BIN_SECONDS) + 1)
-    scores = {lag: sum(hist[i] * hist[i + lag] for i in range(size - lag)) for lag in lags}
+    lags = range(round(MIN_BEAT / BIN_SECONDS), round(MAX_BEAT / BIN_SECONDS) + 1)
+    scores = {lag: sum(onset + lag in bins for onset in bins) for lag in lags}
     best = max(scores.values())
+    if best == 0:
+        return 0.25
     beat = min(lag for lag, score in scores.items() if score >= 0.9 * best) * BIN_SECONDS
     return beat / 4
 
@@ -71,20 +76,23 @@ def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
     Retourne (notes, durée d'une case de tablature en secondes).
     """
     midi = pretty_midi.PrettyMIDI(str(midi_path))
-    raw = sorted(
-        (note for instrument in midi.instruments for note in instrument.notes),
-        key=lambda n: (n.start, n.pitch),
-    )
-    cell_duration = compute_cell_duration([n.start for n in raw])
-    notes: list[TabNote] = []
-    prev_string: int | None = None
+    raw = [note for inst in midi.instruments if not inst.is_drum for note in inst.notes]
+    cell_duration = compute_cell_duration([note.start for note in raw])
+    by_cell: dict[int, dict[int, float]] = {}
     for note in raw:
-        placed = assign_string_fret(note.pitch, prev_string)
-        if placed is None:
-            continue
-        string, fret = placed
-        notes.append(TabNote(start=note.start, pitch=note.pitch, string=string, fret=fret))
-        prev_string = string
+        pitches = by_cell.setdefault(round(note.start / cell_duration), {})
+        pitches[note.pitch] = min(note.start, pitches.get(note.pitch, note.start))
+    notes: list[TabNote] = []
+    for pitches in by_cell.values():
+        used_strings: set[int] = set()
+        # Les notes les plus aiguës occupent d'abord les cordes qu'elles peuvent atteindre.
+        for pitch in sorted(pitches, reverse=True):
+            placed = assign_string_fret(pitch, used_strings=used_strings)
+            if placed is not None:
+                string, fret = placed
+                used_strings.add(string)
+                notes.append(TabNote(start=pitches[pitch], pitch=pitch, string=string, fret=fret))
+    notes.sort(key=lambda note: (note.start, note.pitch))
     return notes, cell_duration
 
 
@@ -108,19 +116,15 @@ def render_tab(notes: list[TabNote], cell_duration: float) -> str:
         f"# accordage standard, une case = {cell_duration * 1000:.0f} ms "
         f"(tempo estimé ~{tempo_estime:.0f} BPM, une case = double croche)"
     ]
-    for string in reversed(range(len(TUNING))):
-        row = []
-        for cell in range(max_cell + 1):
-            frets = cells.get(cell, [])
-            on_string = [n for n in frets if n.string == string]
-            if on_string:
-                row.append(str(max(n.fret for n in on_string)).ljust(width - 1) + "-")
-            else:
-                row.append("-" * width)
-        for i in range(0, len(row), CELLS_PER_LINE):
-            chunk = "".join(row[i : i + CELLS_PER_LINE])
-            prefix = STRING_NAMES[string] + "|" if i == 0 else " |"
-            lines.append(prefix + chunk)
+    for start in range(0, max_cell + 1, CELLS_PER_LINE):
+        if start:
+            lines.append("")
+        for string in reversed(range(len(TUNING))):
+            row = []
+            for cell in range(start, min(start + CELLS_PER_LINE, max_cell + 1)):
+                frets = [note.fret for note in cells.get(cell, []) if note.string == string]
+                row.append(str(max(frets)).ljust(width - 1) + "-" if frets else "-" * width)
+            lines.append(STRING_NAMES[string] + "|" + "".join(row))
     return "\n".join(lines) + "\n"
 
 
