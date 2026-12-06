@@ -26,10 +26,13 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(selection: $store.selectedSidebar) {
+            List(selection: Binding<SidebarItem?>(
+                get: { store.selectedSidebar },
+                set: { if let item = $0 { store.selectSidebar(item) } }
+            )) {
                 ForEach(SidebarItem.allCases) { item in
                     Button {
-                        store.selectedSidebar = item
+                        store.selectSidebar(item)
                     } label: {
                         Label(item.rawValue, systemImage: item.icon)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +48,7 @@ struct ContentView: View {
         } detail: {
             if let generation = store.detailGeneration {
                 DetailView(generation: generation)
+                    .id(generation.id)
             } else {
                 switch store.selectedSidebar {
                 case .search: SearchView()
@@ -66,6 +70,14 @@ struct ContentView: View {
                 }
                 .help("Afficher/masquer la barre latérale")
             }
+        }
+        .alert("Données locales", isPresented: Binding(
+            get: { store.storageError != nil },
+            set: { if !$0 { store.storageError = nil } }
+        )) {
+            Button("OK", role: .cancel) { store.storageError = nil }
+        } message: {
+            Text(store.storageError ?? "")
         }
         .preferredColorScheme(.dark)
     }

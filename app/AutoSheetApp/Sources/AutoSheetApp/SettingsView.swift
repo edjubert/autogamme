@@ -9,22 +9,27 @@ struct SettingsView: View {
             Section("Moteur") {
                 TextField("Chemin du CLI auto_sheet", text: $enginePath)
                     .textFieldStyle(.roundedBorder)
-                Text("Par défaut : .venv311/bin/auto_sheet trouvé depuis le dépôt du projet.")
+                Text("Chemin détecté depuis le dossier de travail ou depuis l’application, dans .venv311/bin/auto_sheet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Enregistrer") {
-                    store.settings.enginePath = enginePath
-                    store.saveSettings()
+                    var updated = store.settings
+                    updated.enginePath = enginePath.trimmingCharacters(in: .whitespacesAndNewlines)
+                    store.updateSettings(updated)
                 }
             }
             Section("Accordage par défaut") {
-                Picker("Accordage", selection: $store.settings.defaultTuningId) {
+                Picker("Accordage", selection: Binding(
+                    get: { store.settings.defaultTuningId },
+                    set: { id in
+                        var updated = store.settings
+                        updated.defaultTuningId = id
+                        store.updateSettings(updated)
+                    }
+                )) {
                     ForEach(store.tunings) { tuning in
                         Text(tuning.name).tag(tuning.id)
                     }
-                }
-                .onChange(of: store.settings.defaultTuningId) {
-                    store.saveSettings()
                 }
             }
             Section("Historique") {

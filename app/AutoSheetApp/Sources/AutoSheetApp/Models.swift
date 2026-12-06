@@ -19,16 +19,18 @@ enum NoteName {
     private static let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
     static func midi(from name: String) -> Int? {
-        let normalized = name.trimmingCharacters(in: .whitespaces).uppercased()
-        let candidates = names.filter { normalized.hasPrefix($0) }.sorted { $0.count > $1.count }
-        guard let base = candidates.first else { return nil }
-        guard let octave = Int(normalized.dropFirst(base.count)), octave >= 0, octave <= 9 else { return nil }
-        return (octave + 1) * 12 + names.firstIndex(of: base)!
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let note = normalized.dropFirst().first == "#" ? normalized.prefix(2) : normalized.prefix(1)
+        guard let pitch = names.firstIndex(of: String(note)),
+              let octave = Int(normalized.dropFirst(note.count)), (-1...9).contains(octave) else { return nil }
+        let midi = (octave + 1) * 12 + pitch
+        return midi <= 127 ? midi : nil
     }
 
     static func name(from midi: Int) -> String {
         let index = ((midi % 12) + 12) % 12
-        return names[index] + String(midi / 12 - 1)
+        let octave = midi / 12 - (midi % 12 < 0 ? 2 : 1)
+        return names[index] + String(octave)
     }
 }
 
@@ -39,6 +41,9 @@ struct ManifestFiles: Codable {
     var tab: String
     var svg: String?
     var tabPdf: String?
+
+    var requiredNames: [String] { [audio, midi, musicxml, tab] }
+    var names: [String] { requiredNames + [svg, tabPdf].compactMap { $0 } }
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.
@@ -49,6 +54,7 @@ struct Manifest: Codable {
     var files: ManifestFiles
     var cellMs: Double
     var noteCount: Int
+    var bpm: Double?
 }
 
 struct Generation: Identifiable, Codable {

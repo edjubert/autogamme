@@ -1,135 +1,257 @@
+import Combine
 import Foundation
 
 @MainActor
 final class Store: ObservableObject {
-    @Published var generations: [Generation] = []
-    @Published var tunings: [Tuning] = [Tunings.standard]
-    @Published var settings: Settings
-    @Published var selectedSidebar: SidebarItem = .tuner
+    @Published private(set) var generations: [Generation] = []
+    @Published private(set) var tunings: [Tuning] = [Tunings.standard]
+    @Published private(set) var settings: Settings
+    @Published private(set) var selectedSidebar: SidebarItem = .tuner
     @Published var detailGeneration: Generation?
     @Published var pendingTuningId: String?
+    @Published var searchSource = ""
+    @Published private(set) var isGenerating = false
+    @Published private(set) var generationError: String?
+    @Published var storageError: String?
 
-    let rootDir: URL
-    let generationsRoot: URL
+    private let rootDir: URL
+    private let generationsRoot: URL
     private let historyURL: URL
     private let tuningsURL: URL
     private let settingsURL: URL
+    private var filesToPreserve: Set<URL> = []
 
-    init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        rootDir = appSupport.appendingPathComponent("auto_sheet", isDirectory: true)
+    init(rootDir: URL = URL.applicationSupportDirectory.appendingPathComponent("auto_sheet", isDirectory: true)) {
+        self.rootDir = rootDir
         generationsRoot = rootDir.appendingPathComponent("generations", isDirectory: true)
         historyURL = rootDir.appendingPathComponent("history.json")
         tuningsURL = rootDir.appendingPathComponent("tunings.json")
         settingsURL = rootDir.appendingPathComponent("settings.json")
         settings = Settings(enginePath: "", defaultTuningId: Tunings.standard.id)
-        try? FileManager.default.createDirectory(at: generationsRoot, withIntermediateDirectories: true)
         load()
-        if settings.enginePath.isEmpty {
-            settings.enginePath = Store.findEnginePath()
-            saveSettings()
-        }
     }
 
-    /// Cherche .venv311/bin/auto_sheet en remontant depuis le dossier courant.
-    static func findEnginePath() -> String {
-        var dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-        for _ in 0..<8 {
-            let candidate = dir.appendingPathComponent(".venv311/bin/auto_sheet")
-            if FileManager.default.isExecutableFile(atPath: candidate.path) {
-                return candidate.path
+    /// Cherche le CLI depuis le dossier courant et depuis l'exécutable de l'app.
+    private static func findEnginePath() -> String {
+        let workingDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let appDirectory = Bundle.main.executableURL?.deletingLastPathComponent()
+        for start in [workingDirectory, appDirectory].compactMap({ $0 }) {
+            var dir = start.standardizedFileURL
+            while true {
+                let candidate = dir.appendingPathComponent(".venv311/bin/auto_sheet")
+                if FileManager.default.isExecutableFile(atPath: candidate.path) {
+                    return candidate.path
+                }
+                let parent = dir.deletingLastPathComponent()
+                guard parent.path != dir.path, !parent.path.isEmpty else { break }
+                dir = parent
             }
-            dir = dir.deletingLastPathComponent()
         }
         return ""
     }
 
-    func generationsDir(for dirName: String) -> URL {
+    private static func isFileName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
+
+    private func generationsDir(for dirName: String) -> URL {
         generationsRoot.appendingPathComponent(dirName, isDirectory: true)
     }
 
-    func generationDir(_ generation: Generation) -> URL {
-        generationsDir(for: generation.dirName)
-    }
-
     func file(_ generation: Generation, _ name: String) -> URL {
-        generationDir(generation).appendingPathComponent(name)
+        generationsDir(for: generation.dirName).appendingPathComponent(name)
     }
 
-    func load() {
-        if let data = try? Data(contentsOf: historyURL),
-           let decoded = try? JSONDecoder().decode([Generation].self, from: data) {
-            generations = decoded
+    func selectSidebar(_ item: SidebarItem) {
+        selectedSidebar = item
+        detailGeneration = nil
+    }
+
+    private func load() {
+        if let data = read(historyURL) {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            // Prend aussi en charge les historiques à dates JSON numériques.
+            let history = (try? decoder.decode([Generation].self, from: data))
+                ?? (try? JSONDecoder().decode([Generation].self, from: data))
+            if let history {
+                generations = history.filter {
+                    Self.isFileName($0.dirName) && $0.manifest.files.names.allSatisfy(Self.isFileName)
+                }
+                if generations.count != history.count {
+                    reportReadError("Des entrées de l’historique contiennent des chemins de fichiers invalides.", at: historyURL)
+                }
+            } else {
+                reportReadError("Impossible de décoder \(historyURL.lastPathComponent).", at: historyURL)
+            }
         }
-        if let data = try? Data(contentsOf: tuningsURL),
-           let decoded = try? JSONDecoder().decode([Tuning].self, from: data),
-           !decoded.isEmpty {
-            tunings = decoded
+        if let decoded: [Tuning] = loadJSON(tuningsURL) {
+            let valid = decoded.filter {
+                !$0.id.isEmpty && $0.stringPitches.count == 6 && $0.stringPitches.allSatisfy { (0...127).contains($0) }
+            }
+            var ids = Set([Tunings.standard.id])
+            tunings += valid.filter { ids.insert($0.id).inserted }
+            if valid.count != decoded.count {
+                reportReadError("Des accordages enregistrés contiennent des notes invalides.", at: tuningsURL)
+            }
         }
-        if let data = try? Data(contentsOf: settingsURL),
-           let decoded = try? JSONDecoder().decode(Settings.self, from: data) {
+        if let decoded: Settings = loadJSON(settingsURL) {
             settings = decoded
         }
-    }
-
-    func saveHistory() {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(generations) {
-            try? data.write(to: historyURL)
+        if settings.enginePath.isEmpty {
+            settings.enginePath = Self.findEnginePath()
+        }
+        if !tunings.contains(where: { $0.id == settings.defaultTuningId }) {
+            settings.defaultTuningId = Tunings.standard.id
         }
     }
 
-    func saveTunings() {
-        if let data = try? JSONEncoder().encode(tunings) {
-            try? data.write(to: tuningsURL)
-        }
-    }
-
-    func saveSettings() {
-        if let data = try? JSONEncoder().encode(settings) {
-            try? data.write(to: settingsURL)
-        }
-    }
-
-    /// Enregistre une génération à partir du manifest.json produit par le CLI.
-    @discardableResult
-    func addGeneration(dirName: String) -> Generation? {
-        let manifestURL = generationsDir(for: dirName).appendingPathComponent("manifest.json")
-        guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
+    private func read(_ url: URL) -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch let error as CocoaError where Self.isMissingFile(error) {
+            return nil
+        } catch {
+            reportReadError("Impossible de lire \(url.lastPathComponent). \(error.localizedDescription)", at: url)
             return nil
         }
-        let generation = Generation(
-            id: UUID(),
-            dirName: dirName,
-            manifest: manifest,
-            tuningId: settings.defaultTuningId,
-            favorite: false,
-            createdAt: Date()
-        )
-        generations.append(generation)
-        saveHistory()
-        detailGeneration = generation
-        return generation
+    }
+
+    private func loadJSON<Value: Decodable>(_ url: URL) -> Value? {
+        guard let data = read(url) else { return nil }
+        do {
+            return try JSONDecoder().decode(Value.self, from: data)
+        } catch {
+            reportReadError("Impossible de décoder \(url.lastPathComponent). \(error.localizedDescription)", at: url)
+            return nil
+        }
+    }
+
+    private func writeJSON<Value: Encodable>(_ value: Value, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(value)
+        try FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+        if filesToPreserve.contains(url) {
+            let backup = url.appendingPathExtension("\(UUID().uuidString).bak")
+            do {
+                try FileManager.default.copyItem(at: url, to: backup)
+            } catch let error as CocoaError where Self.isMissingFile(error) {
+                // Le fichier a été retiré depuis sa lecture.
+            }
+            filesToPreserve.remove(url)
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
+    private static func isMissingFile(_ error: CocoaError) -> Bool {
+        error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile
+    }
+
+    private func reportReadError(_ message: String, at url: URL) {
+        filesToPreserve.insert(url)
+        reportStorageError(message)
+    }
+
+    private func reportStorageError(_ message: String) {
+        storageError = [storageError, message].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    func updateSettings(_ updated: Settings) {
+        do {
+            try writeJSON(updated, to: settingsURL)
+            settings = updated
+        } catch {
+            reportStorageError("Impossible d’enregistrer les réglages. \(error.localizedDescription)")
+        }
+    }
+
+    func generate() async {
+        let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, !isGenerating else { return }
+        isGenerating = true
+        generationError = nil
+        defer { isGenerating = false }
+
+        let id = UUID()
+        let outDir = generationsDir(for: id.uuidString)
+        let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+        let tuningId = settings.defaultTuningId
+        var directoryCreated = false
+        do {
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            directoryCreated = true
+            try await EngineBridge.generate(enginePath: enginePath, source: source, outDir: outDir)
+            let manifest = try readManifest(in: outDir)
+            let generation = Generation(
+                id: id, dirName: id.uuidString, manifest: manifest, tuningId: tuningId,
+                favorite: false, createdAt: Date()
+            )
+            let updated = generations + [generation]
+            try writeJSON(updated, to: historyURL)
+            generations = updated
+            if selectedSidebar == .search, detailGeneration == nil {
+                detailGeneration = generation
+            }
+        } catch {
+            generationError = error.localizedDescription
+            if directoryCreated {
+                do {
+                    try FileManager.default.removeItem(at: outDir)
+                } catch let error as CocoaError where Self.isMissingFile(error) {
+                    // Le moteur a déjà supprimé le dossier.
+                } catch {
+                    reportStorageError("Impossible de supprimer les fichiers partiels. \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func readManifest(in directory: URL) throws -> Manifest {
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        let manifest: Manifest
+        do {
+            let data = try Data(contentsOf: manifestURL)
+            manifest = try JSONDecoder().decode(Manifest.self, from: data)
+        } catch {
+            throw GenerationError.invalidManifest(error.localizedDescription)
+        }
+        guard manifest.files.names.allSatisfy(Self.isFileName),
+              manifest.cellMs.isFinite, manifest.cellMs > 0, manifest.noteCount >= 0 else {
+            throw GenerationError.invalidManifest("Des noms de fichiers ou des valeurs sont invalides.")
+        }
+        for name in manifest.files.requiredNames {
+            let url = directory.appendingPathComponent(name)
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, (values.fileSize ?? 0) > 0,
+                  FileManager.default.isReadableFile(atPath: url.path) else {
+                throw GenerationError.missingFile(name)
+            }
+        }
+        return manifest
+    }
+
+    private func updateGeneration(_ id: UUID, change: (inout Generation) -> Void) {
+        guard let index = generations.firstIndex(where: { $0.id == id }) else { return }
+        var updated = generations
+        change(&updated[index])
+        do {
+            try writeJSON(updated, to: historyURL)
+            generations = updated
+            if detailGeneration?.id == id {
+                detailGeneration = updated[index]
+            }
+        } catch {
+            reportStorageError("Impossible d’enregistrer l’historique. \(error.localizedDescription)")
+        }
     }
 
     func toggleFavorite(_ id: UUID) {
-        guard let index = generations.firstIndex(where: { $0.id == id }) else { return }
-        generations[index].favorite.toggle()
-        if let detail = detailGeneration, detail.id == id {
-            detailGeneration = generations[index]
-        }
-        saveHistory()
+        updateGeneration(id) { $0.favorite.toggle() }
     }
 
     func setTuning(_ tuningId: String, for id: UUID) {
-        guard let index = generations.firstIndex(where: { $0.id == id }) else { return }
-        generations[index].tuningId = tuningId
-        if let detail = detailGeneration, detail.id == id {
-            detailGeneration = generations[index]
-        }
-        saveHistory()
+        updateGeneration(id) { $0.tuningId = tuningId }
     }
 
     func generations(usingTuning id: String) -> [Generation] {
@@ -140,18 +262,52 @@ final class Store: ObservableObject {
         tunings.first { $0.id == id } ?? Tunings.standard
     }
 
-    func addTuning(name: String, pitches: [Int]) {
+    @discardableResult
+    func addTuning(name: String, pitches: [Int]) -> Tuning? {
         let tuning = Tuning(id: UUID().uuidString, name: name, stringPitches: pitches)
-        tunings.append(tuning)
-        saveTunings()
+        let updated = tunings + [tuning]
+        do {
+            try writeJSON(updated, to: tuningsURL)
+            tunings = updated
+            return tuning
+        } catch {
+            reportStorageError("Impossible d’enregistrer l’accordage. \(error.localizedDescription)")
+            return nil
+        }
     }
 
     func clearHistory() {
+        var remaining: [Generation] = []
         for generation in generations {
-            try? FileManager.default.removeItem(at: generationsDir(for: generation.dirName))
+            do {
+                try FileManager.default.removeItem(at: generationsDir(for: generation.dirName))
+            } catch let error as CocoaError where Self.isMissingFile(error) {
+                continue
+            } catch {
+                remaining.append(generation)
+                reportStorageError("Impossible de supprimer « \(generation.manifest.title) ». \(error.localizedDescription)")
+            }
         }
-        generations.removeAll()
-        detailGeneration = nil
-        saveHistory()
+        do {
+            try writeJSON(remaining, to: historyURL)
+            generations = remaining
+            if let detailGeneration, !remaining.contains(where: { $0.id == detailGeneration.id }) {
+                self.detailGeneration = nil
+            }
+        } catch {
+            reportStorageError("Impossible d’enregistrer l’historique. \(error.localizedDescription)")
+        }
+    }
+}
+
+private enum GenerationError: LocalizedError {
+    case invalidManifest(String)
+    case missingFile(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidManifest(let reason): "Manifeste absent ou invalide. \(reason)"
+        case .missingFile(let name): "Fichier de génération absent, vide ou illisible : \(name)."
+        }
     }
 }

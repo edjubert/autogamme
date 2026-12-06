@@ -3,9 +3,6 @@ import SwiftUI
 
 struct SearchView: View {
     @EnvironmentObject var store: Store
-    @State private var source = ""
-    @State private var running = false
-    @State private var message = ""
     @FocusState private var urlFocused: Bool
 
     var body: some View {
@@ -13,7 +10,7 @@ struct SearchView: View {
             Text("Transcrire une vidéo YouTube de guitare classique")
                 .font(.title2)
             HStack {
-                TextField("https://www.youtube.com/watch?v=...", text: $source)
+                TextField("https://www.youtube.com/watch?v=...", text: $store.searchSource)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("URL de la vidéo")
                     .focused($urlFocused)
@@ -21,16 +18,17 @@ struct SearchView: View {
                 Button("Coller", action: paste)
                 Button("Générer") { generate() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(source.isEmpty || running)
+                    .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
             }
-            if running {
+            if store.isGenerating {
                 ProgressView()
                 Text("Téléchargement, transcription et rendu en cours...")
                     .foregroundStyle(.secondary)
             }
-            if !message.isEmpty {
-                Text(message)
-                    .foregroundStyle(message.hasPrefix("Erreur") ? .red : .secondary)
+            if let error = store.generationError {
+                Text(error)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
                     .multilineTextAlignment(.center)
             }
             Spacer()
@@ -43,27 +41,12 @@ struct SearchView: View {
 
     private func paste() {
         if let text = NSPasteboard.general.string(forType: .string) {
-            source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            store.searchSource = text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         urlFocused = true
     }
 
     private func generate() {
-        guard !source.isEmpty, !running else { return }
-        running = true
-        message = ""
-        let dirName = UUID().uuidString
-        let outDir = store.generationsDir(for: dirName)
-        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        EngineBridge.generate(enginePath: store.settings.enginePath, source: source, outDir: outDir) { result in
-            running = false
-            switch result {
-            case .success:
-                store.addGeneration(dirName: dirName)
-                message = ""
-            case .failure(let error):
-                message = "Erreur : \(error.localizedDescription)"
-            }
-        }
+        Task { await store.generate() }
     }
 }
