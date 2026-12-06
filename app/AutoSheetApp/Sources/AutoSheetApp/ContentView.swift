@@ -22,10 +22,9 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView {
             List(selection: Binding<SidebarItem?>(
                 get: { store.selectedSidebar },
                 set: { if let item = $0 { store.selectSidebar(item) } }
@@ -57,18 +56,6 @@ struct ContentView: View {
                 case .tuner: TunerView()
                 case .settings: SettingsView()
                 }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    withAnimation {
-                        columnVisibility = columnVisibility == .all ? .detailOnly : .all
-                    }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                }
-                .help("Afficher/masquer la barre latérale")
             }
         }
         .alert("Données locales", isPresented: Binding(
