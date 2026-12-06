@@ -22,16 +22,26 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             List(selection: $store.selectedSidebar) {
                 ForEach(SidebarItem.allCases) { item in
-                    Label(item.rawValue, systemImage: item.icon).tag(item)
+                    Button {
+                        store.selectedSidebar = item
+                    } label: {
+                        Label(item.rawValue, systemImage: item.icon)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .tag(item)
                 }
             }
             .listStyle(.sidebar)
-            .frame(minWidth: 200)
+            .scrollContentBackground(.hidden)
+            .background(Color.black.opacity(0.25))
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
             if let generation = store.detailGeneration {
                 DetailView(generation: generation)
@@ -45,5 +55,18 @@ struct ContentView: View {
                 }
             }
         }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    withAnimation {
+                        columnVisibility = columnVisibility == .all ? .detailOnly : .all
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                }
+                .help("Afficher/masquer la barre latérale")
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }

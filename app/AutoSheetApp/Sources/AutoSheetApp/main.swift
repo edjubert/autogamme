@@ -9,6 +9,7 @@ struct AutoSheetApp: App {
             ContentView()
                 .environmentObject(store)
                 .frame(minWidth: 960, minHeight: 640)
+                .background(Color.black.opacity(0.85))
         }
     }
 }
