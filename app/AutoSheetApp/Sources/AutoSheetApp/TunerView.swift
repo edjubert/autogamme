@@ -1,5 +1,6 @@
 import SwiftUI
 
+@MainActor
 struct TunerView: View {
     @EnvironmentObject var store: Store
     @StateObject private var detector = PitchDetector()
@@ -11,15 +12,47 @@ struct TunerView: View {
     @State private var formError = ""
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text(detector.noteName)
+        ScrollView {
+            tunerContent
+                .padding(32)
+        }
+        .navigationTitle("Accordeur")
+        .onAppear {
+            let preferredID = store.pendingTuningId ?? store.settings.defaultTuningId
+            selectedTuningId = store.tunings.first { $0.id == preferredID }?.id
+                ?? store.tunings.first?.id ?? Tunings.standard.id
+            store.pendingTuningId = nil
+            detector.start()
+        }
+        .onDisappear {
+            detector.stop()
+        }
+    }
+
+    private var tunerContent: some View {
+        let reading = detector.reading
+        let inTune = reading.map { abs($0.cents) < 10 } ?? false
+        return VStack(spacing: 24) {
+            Text(reading?.noteName ?? "--")
                 .font(.system(size: 72, weight: .bold, design: .rounded))
-                .foregroundStyle(abs(detector.cents) < 10 && detector.isRunning ? .green : .primary)
-            CentsGauge(cents: detector.cents)
-                .frame(width: 320, height: 12)
-            Text(String(format: "%.1f Hz", detector.frequency))
+                .foregroundStyle(inTune ? .green : .primary)
+            CentsGauge(cents: reading?.cents)
+                .frame(maxWidth: 320)
+                .frame(height: 12)
+            Text(reading.map { String(format: "%.1f Hz", $0.frequency) } ?? "-- Hz")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            switch detector.state {
+            case .idle, .running:
+                EmptyView()
+            case .awaitingPermission:
+                Text("En attente de l’autorisation d’utiliser le microphone.")
+                    .foregroundStyle(.secondary)
+            case .failed(let message):
+                Text(message)
+                    .foregroundStyle(.secondary)
+                Button("Relancer l’accordeur") { detector.start() }
+            }
 
             Picker("Accordage", selection: $selectedTuningId) {
                 ForEach(store.tunings) { tuning in
@@ -42,9 +75,15 @@ struct TunerView: View {
                                 .background(.blue, in: Capsule())
                         }
                         Spacer()
-                        Text(tuning.stringPitches.map(NoteName.name).joined(separator: " "))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { _, pitch in
+                                let current = tuning.id == selectedTuningId
+                                    && reading?.midi.rounded() == Double(pitch)
+                                Text(NoteName.name(from: pitch))
+                                    .font(.caption)
+                                    .foregroundStyle(current ? Color.accentColor : Color.secondary)
+                            }
+                        }
                     }
                     if !users.isEmpty {
                         Text("utilisé par : " + users.map(\.manifest.title).joined(separator: ", "))
@@ -66,23 +105,13 @@ struct TunerView: View {
                         }
                     }
                     Button("Ajouter") { addTuning() }
-                        .disabled(newName.isEmpty)
+                        .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if !formError.isEmpty {
                         Text(formError).foregroundStyle(.red).font(.caption)
                     }
                 }
                 .padding(.top, 8)
             }
-        }
-        .padding(32)
-        .navigationTitle("Accordeur")
-        .onAppear {
-            selectedTuningId = store.pendingTuningId ?? store.settings.defaultTuningId
-            store.pendingTuningId = nil
-            detector.start()
-        }
-        .onDisappear {
-            detector.stop()
         }
     }
 
@@ -96,19 +125,20 @@ struct TunerView: View {
             }
             pitches.append(midi)
         }
-        store.addTuning(name: newName, pitches: pitches)
+        guard let tuning = store.addTuning(
+            name: newName.trimmingCharacters(in: .whitespacesAndNewlines), pitches: pitches
+        ) else { return }
+        selectedTuningId = tuning.id
         newName = ""
     }
 }
 
 private struct CentsGauge: View {
-    let cents: Double
+    let cents: Double?
 
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let clamped = min(max(cents, -50), 50)
-            let x = width / 2 + CGFloat(clamped / 50) * (width / 2)
             ZStack(alignment: .leading) {
                 Rectangle()
                     .fill(.gray.opacity(0.3))
@@ -116,10 +146,13 @@ private struct CentsGauge: View {
                     .fill(.green.opacity(0.6))
                     .frame(width: width / 5)
                     .offset(x: width / 2 - width / 10)
-                Rectangle()
-                    .fill(.primary)
-                    .frame(width: 2, height: geometry.size.height + 6)
-                    .offset(x: x - 1, y: -3)
+                if let cents {
+                    let fraction = min(max((cents + 50) / 100, 0), 1)
+                    Rectangle()
+                        .fill(.primary)
+                        .frame(width: 2, height: geometry.size.height + 6)
+                        .offset(x: CGFloat(fraction) * (width - 2), y: -3)
+                }
             }
         }
     }

@@ -68,8 +68,8 @@ Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
 `noteCount`), lu par l'app.
 
 Build : `cd app/AutoSheetApp && swift build`, ou ouvrir `Package.swift` dans
-Xcode pour produire un `.app` (ajouter alors `NSMicrophoneUsageDescription`
-depuis `app/AutoSheetApp/Info.plist` pour l'accordeur).
+Xcode. L'exécutable SwiftPM intègre le motif d'accès au microphone fourni
+dans `app/AutoSheetApp/Info.plist`.
 
 ## Limites connues
 
