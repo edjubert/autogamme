@@ -6,3 +6,4 @@ __pycache__/
 output/
 app/AutoSheetApp/.build/
 .DS_Store
+.swiftpm/
