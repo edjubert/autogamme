@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SearchView: View {
@@ -5,6 +6,7 @@ struct SearchView: View {
     @State private var source = ""
     @State private var running = false
     @State private var message = ""
+    @FocusState private var urlFocused: Bool
 
     var body: some View {
         VStack(spacing: 20) {
@@ -13,7 +15,10 @@ struct SearchView: View {
             HStack {
                 TextField("https://www.youtube.com/watch?v=...", text: $source)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("URL de la vidéo")
+                    .focused($urlFocused)
                     .onSubmit(generate)
+                Button("Coller", action: paste)
                 Button("Générer") { generate() }
                     .buttonStyle(.borderedProminent)
                     .disabled(source.isEmpty || running)
@@ -32,6 +37,15 @@ struct SearchView: View {
         }
         .padding(32)
         .frame(maxWidth: 640)
+        .defaultFocus($urlFocused, true)
+        .task { urlFocused = true }
+    }
+
+    private func paste() {
+        if let text = NSPasteboard.general.string(forType: .string) {
+            source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        urlFocused = true
     }
 
     private func generate() {
