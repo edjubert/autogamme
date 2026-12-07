@@ -75,8 +75,11 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
   `lecture.mid`, le MIDI dérivé de la partition écrite (synthé par défaut,
   son « bip »), au choix dans la barre de lecture, avec slider et curseur
   synchronisé sur la tablature.
-- Accordeur : AVAudioEngine + FFT (vDSP), accordages personnalisés avec la
-  liste des morceaux qui les utilisent.
+- Accordeur : AVAudioEngine + FFT (vDSP), accordages personnalisés (création,
+  modification, suppression) avec la liste des morceaux qui les utilisent.
+- Vue détail : menu « Regénérer » (recalculer la tablature/partition avec
+  l'accordage courant, ou relancer la transcription depuis l'audio conservé,
+  titre préservé via `--title`).
 - Données : `~/Library/Application Support/auto_sheet/` (history.json,
   tunings.json, settings.json, generations/).
 

@@ -30,9 +30,13 @@ enum EngineBridge {
         enginePath: String,
         source: String,
         outDir: URL,
-        tuning: [Int]? = nil
+        tuning: [Int]? = nil,
+        title: String? = nil
     ) async throws {
         var arguments = ["--out", outDir.path]
+        if let title, !title.isEmpty {
+            arguments.append(contentsOf: ["--title", title])
+        }
         appendTuning(tuning, to: &arguments)
         arguments.append(contentsOf: ["--", source])
         try await run(enginePath: enginePath, arguments: arguments)

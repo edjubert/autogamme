@@ -259,6 +259,32 @@ final class Store: ObservableObject {
         updateGeneration(id) { $0.tuningId = tuningId }
     }
 
+    /// Relance la transcription complète depuis l'audio conservé dans la
+    /// génération (ou depuis la source), en gardant le titre.
+    func regenerateGeneration(id: UUID) async {
+        guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
+        isRerendering = true
+        tuningError = nil
+        defer { isRerendering = false }
+        let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+        let directory = generationsDir(for: generation.dirName)
+        let audioURL = directory.appendingPathComponent(generation.manifest.files.audio)
+        let pitches = tuning(id: generation.tuningId).stringPitches
+        do {
+            try await EngineBridge.generate(
+                enginePath: enginePath,
+                source: audioURL.path,
+                outDir: directory,
+                tuning: pitches,
+                title: generation.manifest.title
+            )
+            let manifest = try readManifest(in: directory)
+            updateGeneration(id) { $0.manifest = manifest }
+        } catch {
+            tuningError = error.localizedDescription
+        }
+    }
+
     /// Recalcule tablature, partition, rendus et MIDI de lecture avec
     /// l'accordage courant de la génération, sans re-transcrire l'audio.
     func rerenderGeneration(id: UUID) async {
@@ -291,6 +317,39 @@ final class Store: ObservableObject {
     }
 
     @discardableResult
+    /// Modifie un accordage existant, en conservant son identifiant.
+    func updateTuning(id: String, name: String, pitches: [Int]) {
+        guard let index = tunings.firstIndex(where: { $0.id == id }) else { return }
+        var updated = tunings
+        updated[index] = Tuning(id: id, name: name, stringPitches: pitches)
+        do {
+            try writeJSON(updated, to: tuningsURL)
+            tunings = updated
+        } catch {
+            reportStorageError("Impossible de modifier l’accordage. \(error.localizedDescription)")
+        }
+    }
+
+    /// Supprime un accordage personnalisé ; les morceaux associés repassent en
+    /// accordage classique. L'accordage classique n'est jamais supprimable.
+    func deleteTuning(id: String) {
+        guard id != Tunings.standard.id else { return }
+        let affected = generations.filter { $0.tuningId == id }
+        for generation in affected {
+            updateGeneration(generation.id) { $0.tuningId = Tunings.standard.id }
+        }
+        let updated = tunings.filter { $0.id != id }
+        do {
+            try writeJSON(updated, to: tuningsURL)
+            tunings = updated
+            if settings.defaultTuningId == id {
+                updateSettings(Settings(enginePath: settings.enginePath, defaultTuningId: Tunings.standard.id))
+            }
+        } catch {
+            reportStorageError("Impossible de supprimer l’accordage. \(error.localizedDescription)")
+        }
+    }
+
     func addTuning(name: String, pitches: [Int]) -> Tuning? {
         let tuning = Tuning(id: UUID().uuidString, name: name, stringPitches: pitches)
         let updated = tunings + [tuning]

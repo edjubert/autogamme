@@ -13,6 +13,8 @@ struct TunerView: View {
     @State private var newName = ""
     @State private var newPitches: [String] = Tunings.standard.stringPitches.map(NoteName.name)
     @State private var formError = ""
+    /// Accordage en cours de modification (nil = création).
+    @State private var editingTuningId: String?
 
     var body: some View {
         ScrollView {
@@ -32,12 +34,15 @@ struct TunerView: View {
                         tuning: tuning,
                         selected: tuning.id == selectedTuningId,
                         usedBy: store.generations(usingTuning: tuning.id).map(\.manifest.title),
-                        detector: detector
+                        detector: detector,
+                        editable: tuning.id != Tunings.standard.id,
+                        onEdit: { loadForm(for: tuning) },
+                        onDelete: { store.deleteTuning(id: tuning.id) }
                     )
                 }
                 .frame(height: 140)
 
-                DisclosureGroup("Ajouter un accordage") {
+                DisclosureGroup(editingTuningId == nil ? "Ajouter un accordage" : "Modifier l’accordage") {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("Nom (ex. Drop D)", text: $newName)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], spacing: 8) {
@@ -46,8 +51,13 @@ struct TunerView: View {
                                     .textFieldStyle(.roundedBorder)
                             }
                         }
-                        Button("Ajouter") { addTuning() }
-                            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        HStack {
+                            Button(editingTuningId == nil ? "Ajouter" : "Enregistrer") { saveTuning() }
+                                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if editingTuningId != nil {
+                                Button("Annuler") { resetForm() }
+                            }
+                        }
                         if !formError.isEmpty {
                             Text(formError).foregroundStyle(.red).font(.caption)
                         }
@@ -70,7 +80,21 @@ struct TunerView: View {
         }
     }
 
-    private func addTuning() {
+    private func loadForm(for tuning: Tuning) {
+        editingTuningId = tuning.id
+        newName = tuning.name
+        newPitches = tuning.stringPitches.map(NoteName.name)
+        formError = ""
+    }
+
+    private func resetForm() {
+        editingTuningId = nil
+        newName = ""
+        newPitches = Tunings.standard.stringPitches.map(NoteName.name)
+        formError = ""
+    }
+
+    private func saveTuning() {
         formError = ""
         var pitches: [Int] = []
         for text in newPitches {
@@ -80,9 +104,14 @@ struct TunerView: View {
             }
             pitches.append(midi)
         }
-        guard let tuning = store.addTuning(
-            name: newName.trimmingCharacters(in: .whitespacesAndNewlines), pitches: pitches
-        ) else { return }
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editingTuningId {
+            store.updateTuning(id: editingTuningId, name: name, pitches: pitches)
+            selectedTuningId = editingTuningId
+            resetForm()
+            return
+        }
+        guard let tuning = store.addTuning(name: name, pitches: pitches) else { return }
         selectedTuningId = tuning.id
         newName = ""
     }
@@ -126,6 +155,9 @@ private struct TuningRowView: View {
     let selected: Bool
     let usedBy: [String]
     @ObservedObject var detector: PitchDetector
+    let editable: Bool
+    let onEdit: () -> Void
+    let onDelete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -139,6 +171,18 @@ private struct TuningRowView: View {
                         .background(.blue, in: Capsule())
                 }
                 Spacer()
+                if editable {
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Modifier cet accordage")
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Supprimer cet accordage")
+                }
                 HStack(spacing: 4) {
                     ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { _, pitch in
                         let current = selected

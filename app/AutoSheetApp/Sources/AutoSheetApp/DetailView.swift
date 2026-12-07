@@ -87,6 +87,17 @@ struct DetailView: View {
                     .lineLimit(1)
             }
             Spacer()
+            Menu {
+                Button("Recalculer la tablature et la partition") {
+                    Task { await store.rerenderGeneration(id: generation.id) }
+                }
+                Button("Relancer la transcription (audio conservé)") {
+                    Task { await store.regenerateGeneration(id: generation.id) }
+                }
+            } label: {
+                Label("Regénérer", systemImage: "arrow.clockwise")
+            }
+            .disabled(store.isRerendering)
             Picker("Accordage", selection: Binding(
                 get: { store.tuning(id: generation.tuningId).id },
                 set: { newId in

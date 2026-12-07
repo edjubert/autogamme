@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("source", nargs="?", help="URL YouTube ou chemin d'un fichier audio local")
     parser.add_argument("--out", default="output", help="dossier de sortie (défaut: output)")
+    parser.add_argument("--title", help="titre à utiliser dans le manifeste et la partition")
     parser.add_argument(
         "--tuning",
         help="accordage, 6 hauteurs grave -> aigu, ex. 'D2,A2,D3,A3,D4,F4'",
@@ -120,13 +121,18 @@ def main(argv: list[str] | None = None) -> int:
             return _rerender(Path(args.rerender).expanduser(), tuning)
         if not args.source:
             parser.error("source requise (URL ou fichier audio)")
-        return _generate(args.source, Path(args.out).expanduser(), tuning)
+        return _generate(args.source, Path(args.out).expanduser(), tuning, args.title)
     except Exception as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 1
 
 
-def _generate(source: str, out_dir: Path, tuning: list[int] | None = None) -> int:
+def _generate(
+    source: str,
+    out_dir: Path,
+    tuning: list[int] | None = None,
+    title_override: str | None = None,
+) -> int:
     is_url = source.lower().startswith(("http://", "https://"))
     source_path = None if is_url else Path(source).expanduser()
     if source_path is not None and not source_path.is_file():
@@ -134,7 +140,9 @@ def _generate(source: str, out_dir: Path, tuning: list[int] | None = None) -> in
 
     out_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".auto_sheet-", dir=out_dir) as temporary:
-        artifacts, manifest, audio = _stage(source, source_path, Path(temporary), tuning)
+        artifacts, manifest, audio = _stage(
+            source, source_path, Path(temporary), tuning, title_override
+        )
         _publish(out_dir, artifacts, manifest, source_path, audio)
 
     print("Terminé. Fichiers produits :")
@@ -237,6 +245,7 @@ def _stage(
     source_path: Path | None,
     directory: Path,
     tuning: list[int] | None = None,
+    title_override: str | None = None,
 ) -> tuple[list[Path], Path, Path]:
     from .download import download_audio, fetch_title
     from .playback import write_playback_midi
@@ -257,7 +266,7 @@ def _stage(
         except (OSError, subprocess.CalledProcessError):
             title = source
     else:
-        title = source_path.stem
+        title = title_override or source_path.stem
         name = source_path.name
         if name.casefold() in PRODUCT_NAMES:
             name = f"audio-{name}"
