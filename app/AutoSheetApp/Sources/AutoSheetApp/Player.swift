@@ -2,35 +2,59 @@ import AVFoundation
 import Combine
 import Foundation
 
-/// Lecteur audio de la piste d'origine, avec position courante publiée.
+/// Source sonore de la lecture : piste d'origine ou rendu MIDI (synthé par défaut).
+enum PlaybackSource: String, CaseIterable, Identifiable {
+    case audio = "Audio original"
+    case midi = "MIDI (bip)"
+    var id: String { rawValue }
+}
+
+/// Lecteur de la génération : audio d'origine ou MIDI, avec position courante publiée.
 @MainActor
 final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var isPlaying = false
     @Published private(set) var currentTime: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var errorMessage: String?
+    @Published private(set) var source: PlaybackSource = .audio
+    @Published private(set) var midiAvailable = false
 
     private var audioPlayer: AVAudioPlayer?
+    private var midiPlayer: AVMIDIPlayer?
     private var timer: Timer?
 
-    func load(url: URL?) {
+    func load(audioURL: URL?, midiURL: URL?) {
         unload()
-        guard let url else {
-            errorMessage = "Le fichier audio est introuvable."
-            return
-        }
-        do {
-            let player = try AVAudioPlayer(contentsOf: url)
-            guard player.duration.isFinite, player.duration > 0, player.prepareToPlay() else {
-                errorMessage = "Le fichier audio est illisible."
-                return
+        if let audioURL {
+            do {
+                let player = try AVAudioPlayer(contentsOf: audioURL)
+                guard player.duration.isFinite, player.duration > 0, player.prepareToPlay() else {
+                    errorMessage = "Le fichier audio est illisible."
+                    return
+                }
+                player.delegate = self
+                audioPlayer = player
+            } catch {
+                errorMessage = "Le fichier audio est illisible. \(error.localizedDescription)"
             }
-            player.delegate = self
-            audioPlayer = player
-            duration = player.duration
-        } catch {
-            errorMessage = "Le fichier audio est illisible. \(error.localizedDescription)"
+        } else {
+            errorMessage = "Le fichier audio est introuvable."
         }
+        if let midiURL, FileManager.default.fileExists(atPath: midiURL.path) {
+            do {
+                let player = try AVMIDIPlayer(contentsOf: midiURL, soundBankURL: nil)
+                player.prepareToPlay()
+                midiPlayer = player
+                midiAvailable = true
+            } catch {
+                midiPlayer = nil
+                midiAvailable = false
+            }
+        }
+        if source == .midi && !midiAvailable {
+            source = .audio
+        }
+        duration = activeDuration()
     }
 
     func unload() {
@@ -38,16 +62,30 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
         audioPlayer?.delegate = nil
         audioPlayer?.stop()
         audioPlayer = nil
+        midiPlayer?.stop()
+        midiPlayer = nil
+        midiAvailable = false
         currentTime = 0
         duration = 0
         errorMessage = nil
     }
 
+    /// Change de source sonore : stoppe la lecture en cours et repart à zéro.
+    func setSource(_ newSource: PlaybackSource) {
+        guard newSource != source else { return }
+        let wasPlaying = isPlaying
+        stopActive()
+        source = newSource
+        duration = activeDuration()
+        currentTime = 0
+        if wasPlaying {
+            toggle()
+        }
+    }
+
     func toggle() {
-        guard let audioPlayer else { return }
         if isPlaying {
-            audioPlayer.pause()
-            currentTime = audioPlayer.currentTime
+            pauseActive()
             stopUpdating()
             return
         }
@@ -55,9 +93,18 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if currentTime >= duration {
             seek(to: 0)
         }
-        guard audioPlayer.play() else {
-            errorMessage = "La lecture audio n’a pas pu démarrer."
-            return
+        switch source {
+        case .audio:
+            guard let audioPlayer, audioPlayer.play() else {
+                errorMessage = "La lecture audio n’a pas pu démarrer."
+                return
+            }
+        case .midi:
+            guard let midiPlayer else {
+                errorMessage = "Le fichier MIDI est introuvable."
+                return
+            }
+            midiPlayer.play()
         }
         errorMessage = nil
         isPlaying = true
@@ -75,22 +122,65 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func seek(to time: Double) {
-        guard let audioPlayer, time.isFinite else { return }
+        guard time.isFinite else { return }
         let position = min(max(time, 0), duration)
         if position == duration {
-            audioPlayer.pause()
+            pauseActive()
             stopUpdating()
         }
-        audioPlayer.currentTime = position
+        switch source {
+        case .audio:
+            audioPlayer?.currentTime = position
+        case .midi:
+            midiPlayer?.currentPosition = position
+        }
         currentTime = position
     }
 
+    private func activeDuration() -> Double {
+        switch source {
+        case .audio: audioPlayer?.duration ?? 0
+        case .midi: midiPlayer?.duration ?? 0
+        }
+    }
+
+    private func pauseActive() {
+        switch source {
+        case .audio:
+            audioPlayer?.pause()
+            if let audioPlayer { currentTime = audioPlayer.currentTime }
+        case .midi:
+            // AVMIDIPlayer n'a pas de pause : on stoppe en conservant la position.
+            if let midiPlayer {
+                currentTime = midiPlayer.currentPosition
+                midiPlayer.stop()
+            }
+        }
+    }
+
+    private func stopActive() {
+        audioPlayer?.stop()
+        midiPlayer?.stop()
+        stopUpdating()
+    }
+
     private func updatePlaybackPosition() {
-        guard let audioPlayer else { return }
-        if audioPlayer.isPlaying {
-            currentTime = audioPlayer.currentTime
-        } else {
-            stopUpdating()
+        switch source {
+        case .audio:
+            guard let audioPlayer else { return }
+            if audioPlayer.isPlaying {
+                currentTime = audioPlayer.currentTime
+            } else {
+                stopUpdating()
+            }
+        case .midi:
+            guard let midiPlayer else { return }
+            if midiPlayer.isPlaying {
+                currentTime = midiPlayer.currentPosition
+            } else {
+                currentTime = duration
+                stopUpdating()
+            }
         }
     }
 

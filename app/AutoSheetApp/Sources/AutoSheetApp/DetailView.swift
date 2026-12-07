@@ -166,7 +166,7 @@ struct DetailView: View {
             tablature = Tablature(text: text)
         }
         assets = DisplayAssets(generationID: generation.id, svg: existingFile(files.svg), pdf: pdf, tablature: tablature)
-        player.load(url: existingFile(files.audio))
+        player.load(audioURL: existingFile(files.audio), midiURL: existingFile(files.midi))
     }
 
     private func existingFile(_ name: String?) -> URL? {
@@ -207,6 +207,17 @@ struct DetailView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(width: 110, alignment: .trailing)
+                if player.midiAvailable {
+                    Picker("Son", selection: Binding(
+                        get: { player.source },
+                        set: { player.setSource($0) }
+                    )) {
+                        ForEach(PlaybackSource.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
+                    .accessibilityLabel("Source sonore de la lecture")
+                }
             }
             if let error = player.errorMessage {
                 Text(error)
