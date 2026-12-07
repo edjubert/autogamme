@@ -24,6 +24,7 @@ struct DetailView: View {
     @State private var mode: DisplayMode = .both
     @State private var assets: DisplayAssets?
     @State private var isEditingTab = false
+    @State private var isSharing = false
     @StateObject private var player = Player()
 
     /// Clé de rechargement : change quand l'accordage ou les sorties changent.
@@ -101,6 +102,15 @@ struct DetailView: View {
             }
             .disabled(generation.manifest.files.tabJson == nil || store.isRerendering)
             .help("Éditer la tablature")
+            Button {
+                isSharing = true
+            } label: {
+                Label("Partager vers iPhone", systemImage: "qrcode")
+            }
+            .help("Envoyer la génération à l’app iPhone sur le même réseau")
+            .sheet(isPresented: $isSharing) {
+                ShareView(generation: generation, directory: store.directory(generation))
+            }
             Menu {
                 Button("Recalculer la tablature et la partition") {
                     Task { await store.rerenderGeneration(id: generation.id) }

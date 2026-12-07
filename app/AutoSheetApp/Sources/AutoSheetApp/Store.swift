@@ -84,6 +84,11 @@ final class Store: ObservableObject {
         generationsDir(for: generation.dirName).appendingPathComponent(name)
     }
 
+    /// Dossier d'une génération : manifeste et fichiers partagés avec l'iPhone.
+    func directory(_ generation: Generation) -> URL {
+        generationsDir(for: generation.dirName)
+    }
+
     func selectSidebar(_ item: SidebarItem) {
         selectedSidebar = item
         detailGeneration = nil
