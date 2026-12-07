@@ -23,6 +23,7 @@ final class ImportFlowUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        XCUIDevice.shared.orientation = .portrait
         server?.stop()
         server = nil
     }
@@ -31,39 +32,13 @@ final class ImportFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        app.tabBars.buttons["Importer"].tap()
-
-        let serverField = app.textFields["serverURL"]
-        XCTAssertTrue(serverField.waitForExistence(timeout: 10))
-        serverField.tap()
-        serverField.typeText(server.baseURL.absoluteString)
-
-        let tokenField = app.textFields["token"]
-        tokenField.tap()
-        tokenField.typeText(UITestData.token)
-        // Le retour ferme le clavier pour laisser le bouton accessible.
-        tokenField.typeText("\n")
-
-        let download = app.buttons["download"]
-        XCTAssertTrue(download.waitForExistence(timeout: 5))
-        download.tap()
-
-        let done = app.staticTexts
-            .matching(NSPredicate(format: "label CONTAINS %@", "importé"))
-            .firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 120), "le transfert n'a pas abouti")
-        attachScreenshot(app, name: "03-import-termine")
-
-        app.tabBars.buttons["Bibliothèque"].tap()
-        let row = app.staticTexts[scoreTitle].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "le morceau n'apparaît pas dans la bibliothèque")
-        attachScreenshot(app, name: "04-bibliotheque")
-
-        row.tap()
-        let back = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 10), "la vue détail ne s'ouvre pas")
+        try importScore(in: app)
+        let back = openScore(in: app)
         XCTAssertTrue(app.buttons["Lecture"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["partition"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            firstTabSystem(in: app).waitForExistence(timeout: 10),
+            "la tablature n'est pas rendue nativement"
+        )
         attachScreenshot(app, name: "05-detail")
 
         back.tap()
@@ -89,6 +64,108 @@ final class ImportFlowUITests: XCTestCase {
         attachScreenshot(app, name: "06-accordeur")
     }
 
+    /// Les trois modes d'affichage, en portrait puis en paysage : la tablature
+    /// native se redécoupe et « Les deux » change de sens de séparation.
+    func testDetailModesFollowRotation() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        try importScore(in: app)
+        let back = openScore(in: app)
+
+        XCTAssertTrue(mode("Tablature", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(firstTabSystem(in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "10-portrait-tablature")
+
+        mode("Les deux", in: app).tap()
+        XCTAssertTrue(partitionPane(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(firstTabSystem(in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "11-portrait-les-deux")
+
+        mode("Partition", in: app).tap()
+        XCTAssertTrue(partitionPane(in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(firstTabSystem(in: app).exists, "la tablature reste visible en mode Partition")
+        attachScreenshot(app, name: "12-portrait-partition")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        waitForRotation()
+
+        mode("Tablature", in: app).tap()
+        XCTAssertTrue(firstTabSystem(in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "20-paysage-tablature")
+
+        mode("Les deux", in: app).tap()
+        XCTAssertTrue(partitionPane(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(firstTabSystem(in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "21-paysage-les-deux")
+
+        mode("Partition", in: app).tap()
+        XCTAssertTrue(partitionPane(in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "22-paysage-partition")
+
+        XCUIDevice.shared.orientation = .portrait
+        back.tap()
+    }
+
+    // MARK: - Étapes
+
+    private func importScore(in app: XCUIApplication) throws {
+        app.tabBars.buttons["Importer"].tap()
+
+        let serverField = app.textFields["serverURL"]
+        XCTAssertTrue(serverField.waitForExistence(timeout: 10))
+        serverField.tap()
+        serverField.typeText(server.baseURL.absoluteString)
+
+        let tokenField = app.textFields["token"]
+        tokenField.tap()
+        tokenField.typeText(UITestData.token)
+        // Le retour ferme le clavier pour laisser le bouton accessible.
+        tokenField.typeText("\n")
+
+        let download = app.buttons["download"]
+        XCTAssertTrue(download.waitForExistence(timeout: 5))
+        download.tap()
+
+        let done = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS %@", "importé"))
+            .firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 120), "le transfert n'a pas abouti")
+        attachScreenshot(app, name: "03-import-termine")
+    }
+
+    private func openScore(in app: XCUIApplication) -> XCUIElement {
+        app.tabBars.buttons["Bibliothèque"].tap()
+        let row = app.staticTexts[scoreTitle].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "le morceau n'apparaît pas dans la bibliothèque")
+        attachScreenshot(app, name: "04-bibliotheque")
+
+        row.tap()
+        let back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "la vue détail ne s'ouvre pas")
+        return back
+    }
+
+    // MARK: - Repères d'interface
+
+    /// Laisse la rotation se terminer avant la capture.
+    private func waitForRotation() {
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func mode(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons[name]
+    }
+
+    private func partitionPane(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["partition"]
+    }
+
+    private func firstTabSystem(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["tabSystem-0"]
+    }
+
     private func allowMicrophoneIfNeeded() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let alert = springboard.alerts.firstMatch
@@ -99,7 +176,7 @@ final class ImportFlowUITests: XCTestCase {
     }
 
     private func attachScreenshot(_ app: XCUIApplication, name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

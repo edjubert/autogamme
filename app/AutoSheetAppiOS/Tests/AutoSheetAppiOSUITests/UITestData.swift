@@ -13,6 +13,7 @@ enum UITestData {
         "musicxml": "partition.musicxml",
         "tab": "tablature.tab",
         "tabPdf": "tablature.pdf",
+        "tabJson": "tablature.json",
         "svg": "partition.svg",
     ]
 
@@ -37,6 +38,7 @@ enum UITestData {
             .init(path: "/files/partition.musicxml", data: Data("<score-partwise/>".utf8)),
             .init(path: "/files/tablature.tab", data: Data("e|--0--|".utf8)),
             .init(path: "/files/tablature.pdf", data: pdfData(), contentType: "application/pdf"),
+            .init(path: "/files/tablature.json", data: tabDocumentData(), contentType: "application/json"),
             .init(path: "/files/partition.svg", data: svgData(), contentType: "image/svg+xml"),
         ]
     }
@@ -102,6 +104,27 @@ enum UITestData {
         </svg>
         """
         return Data(svg.utf8)
+    }
+
+    /// Document de tablature de test : cinq mesures, une note tous les deux
+    /// demi-temps, deux harmoniques et quelques frettes à deux chiffres.
+    static func tabDocumentData() -> Data {
+        var notes: [[String: Any]] = []
+        for index in 0..<40 {
+            notes.append([
+                "cell": index * 2,
+                "string": index % 6,
+                "fret": (index * 5) % 13,
+                "harmonic": index % 17 == 0,
+            ])
+        }
+        let payload: [String: Any] = [
+            "tuning": [40, 45, 50, 55, 59, 64],
+            "beatsPerBar": 4,
+            "cellMs": 120.0,
+            "notes": notes,
+        ]
+        return (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
     }
 
     /// WAV PCM 8 bits mono, un demi-seconde de silence.
