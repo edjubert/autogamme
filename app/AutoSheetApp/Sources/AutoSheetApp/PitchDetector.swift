@@ -26,6 +26,7 @@ final class PitchDetector: ObservableObject {
     private var captureID: UUID?
     private var engine: AVAudioEngine?
     private var configurationObserver: AnyCancellable?
+    private var lastPublish: TimeInterval = 0
 
     func start() {
         guard captureID == nil else { return }
@@ -107,8 +108,19 @@ final class PitchDetector: ObservableObject {
         input.installTap(onBus: 0, bufferSize: analyzer.bufferSize, format: format) { [weak self] buffer, _ in
             analyzer.consume(buffer) { reading in
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.captureID == id, self.reading != reading else { return }
-                    self.reading = reading
+                    guard let self, self.captureID == id else { return }
+                    // Limite la fréquence des publications : la note doit changer,
+                    // les cents varier de 2 ou 150 ms s'écouler depuis la dernière.
+                    let now = Date().timeIntervalSinceReferenceDate
+                    let noteChanged = self.reading?.noteName != reading?.noteName
+                    let centsDelta = abs((self.reading?.cents ?? 0) - (reading?.cents ?? 0))
+                    if !noteChanged, centsDelta < 2, now - self.lastPublish < 0.15 {
+                        return
+                    }
+                    self.lastPublish = now
+                    if self.reading != reading {
+                        self.reading = reading
+                    }
                 }
             }
         }

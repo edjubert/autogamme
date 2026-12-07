@@ -7,3 +7,4 @@ output/
 app/AutoSheetApp/.build/
 .DS_Store
 .swiftpm/
+app/AutoSheetApp/AutoSheetApp.app/

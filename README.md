@@ -83,9 +83,19 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
 Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
 `noteCount`), lu par l'app.
 
-Build : `cd app/AutoSheetApp && swift build`, ou ouvrir `Package.swift` dans
-Xcode. L'exécutable SwiftPM intègre le motif d'accès au microphone fourni
-dans `app/AutoSheetApp/Info.plist`.
+Lancement : fabriquer le bundle puis l'ouvrir.
+
+```bash
+cd app/AutoSheetApp
+./scripts/make_app.sh
+open AutoSheetApp.app
+```
+
+Le bundle est nécessaire : un exécutable SwiftPM nu s'affiche mais ne devient
+jamais l'application active, donc le clavier (saisie, Cmd+V) ne lui parvient
+pas. `Info.plist` fournit l'identité de l'app et `NSMicrophoneUsageDescription`.
+Pour le développement, `swift build` suffit à compiler, et Xcode peut ouvrir
+`Package.swift`.
 
 ## Limites connues
 
