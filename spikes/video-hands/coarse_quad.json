@@ -1,0 +1,9 @@
+{
+  "_comment": "Quadrilatere grossier lu a la main sur preview/hd-ref.jpg (1920x1080, t=119 s). nut = sillet confondu avec la jonction tete/manche. far = derniere frette visible avant la jonction corps. Sert a redresser le manche, l'ajustement des frettes corrige l'echelle.",
+  "quad": {
+    "nut_top": [1393, 170],
+    "nut_bottom": [1477, 232],
+    "far_bottom": [1165, 780],
+    "far_top": [1100, 725]
+  }
+}
