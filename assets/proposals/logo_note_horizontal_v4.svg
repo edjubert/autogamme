@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 160" width="520" height="160" role="img" aria-labelledby="t">
+  <title id="t">auto_sheet</title>
+  <g transform="translate(16 16) scale(0.5)">
+    <g fill="none" stroke="#0F172A" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M118 68 C92 74 78 96 84 116 C88 130 104 136 100 150 C96 164 74 172 78 196 C82 218 104 230 128 226" stroke-width="9"/>
+      <path d="M152 182 V60" stroke-width="13"/>
+      <path d="M152 60 C170 42 194 40 201 50 C207 59 197 66 186 69 C178 71 172 75 175 80" stroke-width="11"/>
+    </g>
+    <ellipse cx="171" cy="190" rx="20" ry="15" fill="#0F172A" transform="rotate(-20 171 190)"/>
+  </g>
+  <text x="160" y="105" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="54" font-weight="700" fill="#64748B">auto<tspan fill="#F59E0B">_</tspan>sheet</text>
+</svg>
