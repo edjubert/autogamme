@@ -1,13 +1,10 @@
 //! MIDI de lecture : comparaison aux notes de référence de `tiny.mid`.
 
-use std::collections::BTreeMap;
-use std::path::Path;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, MAX_FRET, STANDARD_TUNING};
 use auto_sheet_render::write_playback_midi;
-use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -18,61 +15,6 @@ struct ExpectedNote {
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
-
-/// Lit un MIDI en tolérant les note off encodés en `NoteOn` vélocité 0.
-///
-/// `auto_sheet_model::read_midi` ne ferme les notes que sur un vrai `NoteOff` :
-/// il relit sans problème le MIDI produit ici (qui en écrit), mais il ne voit
-/// aucune note dans `tiny.mid`, qui suit la convention NoteOn vélocité 0. Le
-/// contrat du modèle n'est pas modifiable depuis ce crate : d'où ce lecteur
-/// local, réservé aux tests.
-fn read_tolerant_midi(path: &Path) -> Result<Vec<MidiNote>> {
-    let data = std::fs::read(path).with_context(|| format!("lecture de {}", path.display()))?;
-    let smf = Smf::parse(&data).context("MIDI illisible")?;
-    let ticks_per_beat = match smf.header.timing {
-        Timing::Metrical(ticks) => ticks.as_int() as f64,
-        Timing::Timecode(fps, sub) => (fps.as_f32() * sub as f32) as f64,
-    };
-    let mut notes = Vec::new();
-    for track in &smf.tracks {
-        let mut absolute = 0_u64;
-        let mut tempo_us = 500_000.0_f64;
-        let mut active: BTreeMap<(u8, u8), f64> = BTreeMap::new();
-        for event in track {
-            absolute += event.delta.as_int() as u64;
-            let seconds = absolute as f64 / ticks_per_beat * (tempo_us / 1_000_000.0);
-            match event.kind {
-                TrackEventKind::Meta(MetaMessage::Tempo(tempo)) => {
-                    tempo_us = tempo.as_int() as f64;
-                }
-                TrackEventKind::Midi { channel, message } => match message {
-                    MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
-                        active.insert((channel.as_int(), key.as_int()), seconds);
-                    }
-                    MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. } => {
-                        let id = (channel.as_int(), key.as_int());
-                        if let Some(start) = active.remove(&id) {
-                            notes.push(MidiNote {
-                                start,
-                                end: seconds,
-                                pitch: key.as_int() as i32,
-                            });
-                        }
-                    }
-                    _ => {}
-                },
-                _ => {}
-            }
-        }
-    }
-    notes.sort_by(|a, b| {
-        a.start
-            .partial_cmp(&b.start)
-            .expect("début de note non fini")
-            .then(a.pitch.cmp(&b.pitch))
-    });
-    Ok(notes)
 }
 
 /// Notes de tablature de `tiny.mid`, placées sur une grille uniforme de 0,125 s.
@@ -109,7 +51,7 @@ fn tab_notes(midi: &[MidiNote], grid: &Grid) -> Vec<TabNote> {
 
 #[test]
 fn playback_midi_matches_reference_notes() -> Result<()> {
-    let midi_notes = read_tolerant_midi(&fixtures().join("tiny.mid"))?;
+    let midi_notes = read_midi(&fixtures().join("tiny.mid"))?;
     assert_eq!(midi_notes.len(), 6, "notes de tiny.mid");
     let grid = Grid::uniform(0.125);
     let notes = tab_notes(&midi_notes, &grid);

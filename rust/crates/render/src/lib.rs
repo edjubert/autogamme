@@ -8,6 +8,11 @@
 //!   mesure épaisses et temps fins, repère "tempo N" au-dessus de chaque système
 //!   (gras si écart > 12 % avec le système précédent), systèmes sans note
 //!   sautés, titre + numéro de page.
+//!
+//! Deux écarts assumés avec le rendu reportlab : les harmoniques sont marquées
+//! par un losange vectoriel et non par le glyphe ◇ (absent de l'encodage WinAnsi
+//! des polices standard), et le titre est raccourci au lieu d'être découpé par un
+//! chemin de clipping.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -18,9 +23,10 @@ use anyhow::{Context, Result};
 use auto_sheet_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT};
 use midly::num::{u15, u24, u28, u4, u7};
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
+use printpdf::path::{PaintMode, WindingOrder};
 use printpdf::{
     BuiltinFont, Color, Greyscale, IndirectFontRef, Line, Mm, PdfDocument, PdfLayerReference,
-    Point, Rect,
+    Point, Polygon, Rect,
 };
 
 /// Programme General MIDI de la guitare classique (nylon).
@@ -36,6 +42,11 @@ const MIN_CELL_FRACTION: f64 = 0.6;
 const TICKS_PER_BEAT: u16 = 480;
 
 /// Écrit le MIDI de lecture correspondant aux notes de tablature.
+///
+/// Une seule piste, au format 0. `read_midi` du modèle repart d'un tempo de
+/// 120 BPM au début de chaque piste, donc un tempo placé dans une piste séparée
+/// (ce que fait pretty_midi, en format 1) serait perdu à la relecture. Le format
+/// 0 est aussi celui que lit AVMIDIPlayer côté application macOS.
 pub fn write_playback_midi(
     notes: &[TabNote],
     grid: &Grid,
@@ -164,6 +175,20 @@ const LINE_GAP: f64 = 14.0;
 /// Nombre de mesures empilées dans un système.
 const BARS_PER_SYSTEM: i64 = 2;
 
+/// Corps du texte du titre, réduit au-delà de `TITLE_SHRINK_CHARS` caractères.
+const TITLE_SIZE: f64 = 11.0;
+const TITLE_SMALL_SIZE: f64 = 8.0;
+const TITLE_SHRINK_CHARS: usize = 80;
+const TITLE_MAX_CHARS: usize = 120;
+
+/// Corps des numéros de frette, et décalage de leur ligne de base sous la corde.
+const FRET_SIZE: f64 = 7.0;
+const FRET_BASELINE: f64 = 2.5;
+
+/// Losange des harmoniques : largeur (et hauteur) du tracé, et écart au chiffre.
+const DIAMOND_W: f64 = 3.0;
+const DIAMOND_GAP: f64 = 1.0;
+
 /// Noms de notes, indexés par classe de hauteur.
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -227,7 +252,8 @@ pub fn tab_to_pdf(
                 let (next_page, next_layer) = doc.add_page(mm(PAGE_W), mm(PAGE_H), "tablature");
                 painter.layer = doc.get_page(next_page).get_layer(next_layer);
             }
-            painter.text(title, 11.0, MARGIN, PAGE_H - MARGIN + 12.0, true, 0.0);
+            let (shown, size) = title_layout(title);
+            painter.text(&shown, size, MARGIN, PAGE_H - MARGIN + 12.0, true, 0.0);
             painter.text_right(
                 &format!("page {}", drawn as i64 / systems_per_page + 1),
                 8.0,
@@ -287,19 +313,25 @@ pub fn tab_to_pdf(
             }
             for (string, note) in per_string {
                 let y = y_top - (5 - string) as f64 * LINE_GAP;
-                painter.fill_rect(
-                    x + cell_w / 2.0 - 6.0,
-                    y + 4.0,
-                    x + cell_w / 2.0 + 6.0,
-                    y - 4.0,
-                    1.0,
-                );
-                let label = if note.harmonic {
-                    format!("◇{}", note.fret)
+                let center = x + cell_w / 2.0;
+                painter.fill_rect(center - 6.0, y + 4.0, center + 6.0, y - 4.0, 1.0);
+                let digits = note.fret.to_string();
+                if note.harmonic {
+                    // Losange vectoriel puis numéro, l'ensemble centré dans la case.
+                    let digits_w = text_width(&digits, FRET_SIZE);
+                    let left = center - (DIAMOND_W + DIAMOND_GAP + digits_w) / 2.0;
+                    painter.fill_diamond(left + DIAMOND_W / 2.0, y, DIAMOND_W, 0.0);
+                    painter.text(
+                        &digits,
+                        FRET_SIZE,
+                        left + DIAMOND_W + DIAMOND_GAP,
+                        y - FRET_BASELINE,
+                        false,
+                        0.0,
+                    );
                 } else {
-                    note.fret.to_string()
-                };
-                painter.text_centered(&label, 7.0, x + cell_w / 2.0, y - 2.5, 0.0);
+                    painter.text_centered(&digits, FRET_SIZE, center, y - FRET_BASELINE, 0.0);
+                }
             }
         }
     }
@@ -325,7 +357,27 @@ fn gray(level: f64) -> Color {
     Color::Greyscale(Greyscale::new(level as f32, None))
 }
 
+/// Texte et corps du titre à dessiner.
+///
+/// Au-delà de 80 caractères la police passe de 11 à 8 pt, et au-delà de 120 le
+/// titre est tronqué avec « … ». Ça remplace le chemin de clipping de reportlab :
+/// le titre ne doit pas déborder sur le numéro de page.
+fn title_layout(title: &str) -> (String, f64) {
+    let count = title.chars().count();
+    if count <= TITLE_SHRINK_CHARS {
+        return (title.to_string(), TITLE_SIZE);
+    }
+    if count <= TITLE_MAX_CHARS {
+        return (title.to_string(), TITLE_SMALL_SIZE);
+    }
+    let mut shown: String = title.chars().take(TITLE_MAX_CHARS - 1).collect();
+    shown.push('…');
+    (shown, TITLE_SMALL_SIZE)
+}
+
 /// Noms des cordes, de la plus grave à la plus aiguë (mi aigu en minuscule).
+// TODO(portage) : remplacer par auto_sheet_tab::tuning_names dès que le crate
+// tab expose tuning_names et build_cells, pour ne plus dupliquer cette logique.
 fn string_names(tuning: &Tuning) -> [&'static str; 6] {
     let mut names = [""; 6];
     for (index, pitch) in tuning.iter().enumerate() {
@@ -340,16 +392,11 @@ fn string_names(tuning: &Tuning) -> [&'static str; 6] {
 /// Largeur approchée d'un texte en Helvetica, en points.
 ///
 /// Les chiffres et les lettres courantes font 556 unités pour 1000 dans l'AFM
-/// Helvetica, l'espace 278. Le losange des harmoniques n'existe pas dans
-/// l'encodage WinAnsi des polices standard : printpdf l'ignore, on ne le compte
-/// donc pas dans la largeur.
+/// Helvetica, l'espace 278. Suffisant pour centrer les numéros de frette et
+/// aligner le numéro de page, les seuls textes mesurés.
 fn text_width(text: &str, size: f64) -> f64 {
     text.chars()
-        .map(|c| match c {
-            ' ' => 0.278,
-            '◇' => 0.0,
-            _ => 0.556,
-        })
+        .map(|c| if c == ' ' { 0.278 } else { 0.556 })
         .sum::<f64>()
         * size
 }
@@ -405,5 +452,22 @@ impl Painter<'_> {
             mm(x1.max(x2)),
             mm(y1.max(y2)),
         ));
+    }
+
+    /// Losange plein centré sur `(cx, cy)`, de `width` de large et de haut.
+    fn fill_diamond(&self, cx: f64, cy: f64, width: f64, level: f64) {
+        let half = width / 2.0;
+        let ring = vec![
+            (Point::new(mm(cx - half), mm(cy)), false),
+            (Point::new(mm(cx), mm(cy + half)), false),
+            (Point::new(mm(cx + half), mm(cy)), false),
+            (Point::new(mm(cx), mm(cy - half)), false),
+        ];
+        self.layer.set_fill_color(gray(level));
+        self.layer.add_polygon(Polygon {
+            rings: vec![ring],
+            mode: PaintMode::Fill,
+            winding_order: WindingOrder::NonZero,
+        });
     }
 }
