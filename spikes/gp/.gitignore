@@ -1,0 +1,7 @@
+# Dépendances et artefacts du spike, régénérables par scripts/preparer_assets.sh
+web/node_modules/
+.venv-pygp/
+gp5-prototype/target/
+sortie/
+# MusicXML d'exemple : copiée depuis rust/sortie (2 Mo), voir scripts/preparer_assets.sh
+web/assets/partition.musicxml

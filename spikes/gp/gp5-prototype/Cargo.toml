@@ -1,0 +1,10 @@
+[package]
+name = "gp5_prototype"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+guitarpro = "0.6.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"

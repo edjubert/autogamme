@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>auto_sheet · spike alphaTab</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font: 13px -apple-system, system-ui, sans-serif; }
+    header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #8884; }
+    header select, header button { font: inherit; }
+    #info { color: #888; margin-left: auto; font-variant-numeric: tabular-nums; }
+    #viewport { height: calc(100vh - 45px); }
+    #erreur { color: #c00; padding: 8px 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="lecture">Lecture</button>
+    <select id="fichier">
+      <option value="./assets/expected_tablature.gp5">expected_tablature.gp5 (généré)</option>
+      <option value="./assets/partition.musicxml">partition.musicxml (généré)</option>
+    </select>
+    <span id="info">chargement…</span>
+  </header>
+  <div id="erreur"></div>
+  <div id="viewport"></div>
+
+  <script src="./node_modules/@coderline/alphatab/dist/alphaTab.min.js"></script>
+  <script>
+    // alphaTab 1.9 : le rendu passe par un Web Worker, la police musicale et la
+    // soundfont sont chargées depuis le paquet npm (aucune copie nécessaire).
+    const base = './node_modules/@coderline/alphatab/dist/';
+
+    const api = new alphaTab.AlphaTabApi(document.getElementById('viewport'), {
+      core: {
+        fontDirectory: base + 'font/',
+        // La partition générée par le moteur Python/Rust écrit la guitare en clé
+        // de sol 8vb : alphaTab affiche les deux portées (solfège + tablature).
+        logLevel: alphaTab.LogLevel.Warning,
+      },
+      display: {
+        layoutMode: alphaTab.LayoutMode.Page,
+        // Portées + tablature superposées, comme le rendu actuel de l'app.
+        staveProfile: alphaTab.StaveProfile.ScoreTab,
+      },
+      player: {
+        enablePlayer: true,
+        soundFont: base + 'soundfont/sonivox.sf3',
+        scrollElement: document.getElementById('viewport'),
+        // Curseur de lecture : c'est le rectangle qui avance sur la tablature.
+        enableCursor: true,
+        enableUserInteraction: true,
+      },
+    });
+
+    const info = document.getElementById('info');
+    const erreur = document.getElementById('erreur');
+    const bouton = document.getElementById('lecture');
+    const select = document.getElementById('fichier');
+
+    bouton.addEventListener('click', () => api.playPause());
+    api.playerReady.on(() => { bouton.disabled = false; });
+    api.playerStateChanged.on((args) => {
+      bouton.textContent = args.state === 1 ? 'Pause' : 'Lecture';
+    });
+    api.error.on((error) => { erreur.textContent = String(error); });
+    api.renderFinished.on(() => {
+      if (window.__spike) window.__spike.rendu = true;
+    });
+    api.scoreLoaded.on((score) => {
+      const pistes = score.tracks.length;
+      const mesures = score.masterBars.length;
+      info.textContent = `${pistes} piste(s), ${mesures} mesure(s), titre « ${score.title} »`;
+      // alphaTab 1.9 importe les modèles d'en-tête d'un GP5 en minuscules
+      // (« %title% ») alors que sa substitution attend « %TITLE% » : sans cette
+      // remise en forme, aucune métadonnée n'est affichée. On repart des
+      // modèles par défaut et on masque les lignes vides.
+      const valeurs = [score.title, score.subTitle, score.artist, score.album];
+      const defauts = alphaTab.model.ScoreStyle.defaultHeaderAndFooter;
+      for (let index = 0; index < valeurs.length; index++) {
+        const style = score.style?.headerAndFooter?.get(index);
+        if (!style) continue;
+        style.template = valeurs[index] ? defauts.get(index).template : '';
+      }
+      api.render();
+      // Surface d'inspection pour le contrôle WKWebView (verifier_wkwebview.swift).
+      window.__spike = { etat: 'chargé', notes: extraireNotes(score), mesures, rendu: false };
+    });
+
+    // Notes de la piste 1 en cases absolues (double croche = 240 ticks), corde
+    // numérotée depuis la plus grave comme le document éditable.
+    function extraireNotes(score) {
+      const notes = [];
+      const piste = score.tracks[0];
+      if (!piste) return notes;
+      let decalage = 0;
+      for (const mesure of piste.staves[0].bars) {
+        for (const voix of mesure.voices) {
+          for (const temps of voix.beats) {
+            if (temps.isRest) continue;
+            for (const note of temps.notes) {
+              if (note.isTieDestination) continue;
+              notes.push({
+                cell: Math.round((decalage + temps.playbackStart) / 240),
+                string: note.string,
+                fret: note.fret,
+              });
+            }
+          }
+        }
+        decalage += mesure.calculateDuration();
+      }
+      return notes;
+    }
+
+    function charger(url) {
+      window.__spike = { etat: 'chargement', notes: [], mesures: 0, rendu: false };
+      erreur.textContent = '';
+      info.textContent = 'chargement…';
+      bouton.disabled = true;
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = () => {
+        if (xhr.status !== 200) {
+          erreur.textContent = `HTTP ${xhr.status} sur ${url}`;
+          return;
+        }
+        api.load(new Uint8Array(xhr.response));
+      };
+      xhr.onerror = () => { erreur.textContent = `échec réseau sur ${url}`; };
+      xhr.send();
+    }
+
+    select.addEventListener('change', () => charger(select.value));
+    charger(select.value);
+  </script>
+</body>
+</html>
