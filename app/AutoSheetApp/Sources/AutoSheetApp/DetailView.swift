@@ -62,6 +62,7 @@ struct DetailView: View {
         }
         .navigationTitle(generation.manifest.title)
         .task(id: reloadKey) {
+            store.refreshManifest(id: generation.id)
             loadAssets()
         }
         .sheet(isPresented: $isEditingTab) {

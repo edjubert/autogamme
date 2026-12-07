@@ -108,6 +108,7 @@ final class Store: ObservableObject {
         if let decoded: Settings = loadJSON(settingsURL) {
             settings = decoded
         }
+        refreshManifests()
         if settings.enginePath.isEmpty {
             settings.enginePath = Self.findEnginePath()
             if !settings.enginePath.isEmpty {
@@ -221,6 +222,42 @@ final class Store: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Relit les manifestes depuis le disque : les rerenders externes (Python
+    /// ou Rust) modifient les fichiers sans passer par l'app, et le manifeste
+    /// stocké dans l'historique deviendrait obsolète (grille, cellMs, tabJson).
+    func refreshManifests() {
+        var updated = generations
+        var changed = false
+        for index in updated.indices {
+            let directory = generationsDir(for: updated[index].dirName)
+            guard let manifest = try? readManifest(in: directory) else { continue }
+            if manifest != updated[index].manifest {
+                updated[index].manifest = manifest
+                changed = true
+            }
+        }
+        guard changed else { return }
+        do {
+            try writeJSON(updated, to: historyURL)
+            generations = updated
+            if let detail = detailGeneration,
+               let refreshed = updated.first(where: { $0.id == detail.id }) {
+                detailGeneration = refreshed
+            }
+        } catch {
+            reportStorageError("Impossible d’actualiser l’historique. \(error.localizedDescription)")
+        }
+    }
+
+    /// Rafraîchit le manifeste d'une génération précise.
+    func refreshManifest(id: UUID) {
+        guard let index = generations.firstIndex(where: { $0.id == id }) else { return }
+        let directory = generationsDir(for: generations[index].dirName)
+        guard let manifest = try? readManifest(in: directory),
+              manifest != generations[index].manifest else { return }
+        updateGeneration(id) { $0.manifest = manifest }
     }
 
     private func readManifest(in directory: URL) throws -> Manifest {

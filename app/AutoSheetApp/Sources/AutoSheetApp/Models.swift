@@ -34,7 +34,7 @@ enum NoteName {
     }
 }
 
-struct ManifestFiles: Codable {
+struct ManifestFiles: Codable, Equatable {
     var audio: String
     var midi: String
     /// MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
@@ -51,7 +51,7 @@ struct ManifestFiles: Codable {
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.
-struct Manifest: Codable {
+struct Manifest: Codable, Equatable {
     var source: String
     var title: String
     var createdAt: String
