@@ -9,7 +9,18 @@ final class Store: ObservableObject {
     @Published private(set) var selectedSidebar: SidebarItem = .tuner
     @Published var detailGeneration: Generation?
     @Published var pendingTuningId: String?
-    @Published var searchSource = ""
+    @Published var searchSource = "" {
+        didSet {
+            if searchSource != oldValue {
+                resetChapters()
+            }
+        }
+    }
+    @Published private(set) var chapters: [Chapter] = []
+    @Published private(set) var isLoadingChapters = false
+    @Published private(set) var chaptersNote: String?
+    /// Chapitre retenu pour la prochaine génération, nil pour tout le morceau.
+    @Published var selectedChapterIndex: Int?
     @Published private(set) var isGenerating = false
     @Published private(set) var generationError: String?
     @Published private(set) var isRerendering = false
@@ -180,6 +191,33 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Liste les chapitres de l'URL saisie. Un échec laisse la liste vide et un
+    /// message discret : la génération du morceau entier reste disponible.
+    func loadChapters() async {
+        let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, !isLoadingChapters else { return }
+        isLoadingChapters = true
+        chaptersNote = nil
+        defer { isLoadingChapters = false }
+        let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+        let loaded = await EngineBridge.chapters(enginePath: enginePath, url: source)
+        // L'URL a pu changer pendant l'appel : la liste ne la concernerait plus.
+        guard searchSource.trimmingCharacters(in: .whitespacesAndNewlines) == source else { return }
+        chapters = loaded
+        if loaded.isEmpty {
+            chaptersNote = "Aucun chapitre détecté pour cette vidéo."
+        } else if let selected = selectedChapterIndex, !loaded.contains(where: { $0.index == selected }) {
+            selectedChapterIndex = nil
+        }
+    }
+
+    /// Oublie les chapitres quand l'URL de recherche change.
+    private func resetChapters() {
+        chapters = []
+        selectedChapterIndex = nil
+        chaptersNote = nil
+    }
+
     func generate() async {
         let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, !isGenerating else { return }
@@ -192,12 +230,13 @@ final class Store: ObservableObject {
         let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
         let tuningId = settings.defaultTuningId
         let pitches = tuning(id: tuningId).stringPitches
+        let chapter = selectedChapterIndex
         var directoryCreated = false
         do {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             directoryCreated = true
             try await EngineBridge.generate(
-                enginePath: enginePath, source: source, outDir: outDir, tuning: pitches
+                enginePath: enginePath, source: source, outDir: outDir, tuning: pitches, chapter: chapter
             )
             let manifest = try readManifest(in: outDir)
             let generation = Generation(

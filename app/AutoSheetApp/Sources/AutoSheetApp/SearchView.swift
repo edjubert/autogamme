@@ -19,6 +19,28 @@ struct SearchView: View {
                 Button("Générer") { generate() }
                     .buttonStyle(.borderedProminent)
                     .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
+                Button("Chapitres") { loadChapters() }
+                    .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isLoadingChapters)
+                    .help("Lister les chapitres de la vidéo")
+            }
+            if store.isLoadingChapters {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            if !store.chapters.isEmpty {
+                Picker("Chapitre", selection: $store.selectedChapterIndex) {
+                    Text("Tout le morceau").tag(Int?.none)
+                    ForEach(store.chapters) { chapter in
+                        Text("\(chapter.index). \(chapter.title) (\(chapter.durationLabel))")
+                            .tag(Int?.some(chapter.index))
+                    }
+                }
+                .frame(maxWidth: 420)
+            }
+            if let note = store.chaptersNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if store.isGenerating {
                 ProgressView()
@@ -48,5 +70,9 @@ struct SearchView: View {
 
     private func generate() {
         Task { await store.generate() }
+    }
+
+    private func loadChapters() {
+        Task { await store.loadChapters() }
     }
 }

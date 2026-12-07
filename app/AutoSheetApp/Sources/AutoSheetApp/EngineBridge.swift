@@ -31,13 +31,17 @@ enum EngineBridge {
         source: String,
         outDir: URL,
         tuning: [Int]? = nil,
-        title: String? = nil
+        title: String? = nil,
+        chapter: Int? = nil
     ) async throws {
         var arguments = ["--out", outDir.path]
         if let title, !title.isEmpty {
             arguments.append(contentsOf: ["--title", title])
         }
         appendTuning(tuning, to: &arguments)
+        if let chapter {
+            arguments.append(contentsOf: ["--chapter", String(chapter)])
+        }
         arguments.append(contentsOf: ["--", source])
         try await run(enginePath: enginePath, arguments: arguments)
     }
@@ -59,6 +63,18 @@ enum EngineBridge {
         try await run(enginePath: enginePath, arguments: ["--render-tab", directory.path])
     }
 
+    /// Liste les chapitres d'une URL via `--chapters`. Toute erreur de
+    /// lancement, de sortie ou de décodage donne une liste vide : l'appelant
+    /// garde alors le comportement « tout le morceau ».
+    static func chapters(enginePath: String, url: String) async -> [Chapter] {
+        do {
+            let data = try await capture(enginePath: enginePath, arguments: ["--chapters", url])
+            return try JSONDecoder().decode([Chapter].self, from: data)
+        } catch {
+            return []
+        }
+    }
+
     private static func appendTuning(_ tuning: [Int]?, to arguments: inout [String]) {
         guard let tuning, tuning.count == 6 else { return }
         arguments.append(contentsOf: ["--tuning", tuning.map(String.init).joined(separator: ",")])
@@ -74,7 +90,19 @@ enum EngineBridge {
         }
     }
 
-    private static func runSync(enginePath: String, arguments: [String]) throws {
+    /// Comme `run`, mais retourne la sortie standard brute au lieu de la mêler
+    /// aux erreurs : `--chapters` écrit du JSON qui doit rester intact.
+    private static func capture(enginePath: String, arguments: [String]) async throws -> Data {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    try captureSync(enginePath: enginePath, arguments: arguments)
+                })
+            }
+        }
+    }
+
+    private static func makeProcess(enginePath: String, arguments: [String]) throws -> Process {
         let path = (enginePath as NSString).expandingTildeInPath
         guard !path.isEmpty, FileManager.default.isExecutableFile(atPath: path) else {
             throw EngineError.engineNotFound(path)
@@ -90,6 +118,11 @@ enum EngineBridge {
         }
         environment["PATH"] = pathEntries.joined(separator: ":")
         process.environment = environment
+        return process
+    }
+
+    private static func runSync(enginePath: String, arguments: [String]) throws {
+        let process = try makeProcess(enginePath: enginePath, arguments: arguments)
 
         let pipe = Pipe()
         let reader = pipe.fileHandleForReading
@@ -126,5 +159,41 @@ enum EngineBridge {
                 process.terminationReason, process.terminationStatus, String(decoding: tail, as: UTF8.self)
             )
         }
+    }
+
+    private static func captureSync(enginePath: String, arguments: [String]) throws -> Data {
+        let process = try makeProcess(enginePath: enginePath, arguments: arguments)
+
+        let pipe = Pipe()
+        let reader = pipe.fileHandleForReading
+        defer {
+            try? reader.close()
+            try? pipe.fileHandleForWriting.close()
+        }
+        process.standardOutput = pipe
+        // La sortie standard est décodée telle quelle : les diagnostics partent
+        // vers le vide plutôt que de se mêler au JSON.
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            throw EngineError.launchFailed(error)
+        }
+
+        var output = Data()
+        do {
+            while let chunk = try reader.read(upToCount: 64 * 1024), !chunk.isEmpty {
+                output.append(chunk)
+            }
+        } catch {
+            try? reader.close()
+            process.waitUntilExit()
+            throw error
+        }
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            throw EngineError.processFailed(process.terminationReason, process.terminationStatus, "")
+        }
+        return output
     }
 }
