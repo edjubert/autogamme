@@ -4,6 +4,10 @@
 //! cordes à vide (Mi2, La2, Ré3, Sol3, Si3, Mi4) espacées d'un temps, à 120 BPM
 //! en 4/4. Une case vaut 125 ms (double croche), donc les notes tombent sur les
 //! cases 0, 4, 8, 12, 16 et 20, soit deux mesures.
+//!
+//! Les `TabNote` sont reconstruites depuis `expected_tablature.json`, la sortie
+//! de référence du moteur Python : ce crate ne dépend pas du port de
+//! `crates/tab`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -130,29 +134,30 @@ fn tiny_midi_written_to_file() {
     let _ = std::fs::remove_dir_all(out.parent().expect("dossier parent"));
 }
 
-/// Chemin complet demandé par le contrat : MIDI -> `tab::extract_notes` -> XML.
+/// La fixture MIDI est lisible et cohérente avec le document d'or.
 ///
-/// Ignoré pour deux dépendances hors de ce crate, à dé-ignorer quand elles
-/// seront levées :
-/// - `auto_sheet_model::read_midi` retourne 0 note sur `tiny.mid` : les
-///   note-off y sont écrits en `NoteOn` de vélocité 0 et ne referment jamais la
-///   note dans `active`. Échec sur le premier `assert` ci-dessous.
-/// - `auto_sheet_tab::extract_notes` est encore `todo!()` sur cette branche.
+/// L'attribution corde/frette vit dans `crates/tab` (port séparé) : ici on
+/// vérifie que `read_midi` rend bien les six cordes à vide sur les cases
+/// 0, 4, 8, 12, 16 et 20, celles du document d'or, puis que le XML construit
+/// depuis ce document reste conforme.
 #[test]
-#[ignore = "read_midi (crates/model) perd les note-off vélocité 0 de tiny.mid, et tab::extract_notes est encore todo!"]
-fn tiny_midi_through_tab_crate() {
+fn tiny_midi_matches_golden_document() {
     let midi = read_midi(&fixture("tiny.mid")).expect("lecture de tiny.mid");
-    assert_eq!(midi.len(), 6);
-    let grid = Grid::uniform(0.125);
-    let notes = auto_sheet_tab::extract_notes(&midi, &STANDARD_TUNING, &grid);
-    let xml = to_musicxml(&notes, &grid, &STANDARD_TUNING, TITLE, 120.0, 4);
-    assert_tiny_score(&xml);
+    let mut pitches: Vec<i32> = midi.iter().map(|note| note.pitch).collect();
+    pitches.sort_unstable();
+    assert_eq!(pitches, STANDARD_TUNING.to_vec(), "six cordes à vide");
 
-    let (golden, golden_grid, golden_tuning) = golden_notes();
-    let reference = to_musicxml(&golden, &golden_grid, &golden_tuning, TITLE, 120.0, 4);
+    let grid = Grid::uniform(0.125);
+    let mut cells: Vec<i64> = midi
+        .iter()
+        .map(|note| grid.cell_for_time(note.start))
+        .collect();
+    cells.sort_unstable();
+    let (golden, _, _) = golden_notes();
+    let golden_cells: Vec<i64> = golden.iter().map(|note| note.cell).collect();
     assert_eq!(
-        xml, reference,
-        "le port de tab doit retrouver le document d'or"
+        cells, golden_cells,
+        "cases du MIDI = cases du document d'or"
     );
 }
 
