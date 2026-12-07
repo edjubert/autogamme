@@ -29,6 +29,16 @@ enum TestFixtures {
         return try JSONSerialization.data(withJSONObject: payload)
     }
 
+    /// Partition GP5 de référence : livrée dans le bundle de l'app (celui du
+    /// test hébergé), ouverte au lancement par le test d'interface.
+    static var guitarProFixture: URL? {
+        Bundle.main.url(
+            forResource: "expected_tablature",
+            withExtension: "gp5",
+            subdirectory: "Fixtures"
+        )
+    }
+
     /// Dossier temporaire propre à chaque test.
     static func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory

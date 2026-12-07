@@ -32,6 +32,24 @@
                 <string>com.autosheet.bundle</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Tablature Guitar Pro</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <!-- Alternate : Guitar Pro reste l'app par défaut pour ses propres
+                 fichiers, AutoSheet s'ajoute à « Ouvrir avec », AirDrop et Mail. -->
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.autosheet.guitar-pro.gp3</string>
+                <string>com.autosheet.guitar-pro.gp4</string>
+                <string>com.autosheet.guitar-pro.gp5</string>
+                <string>com.autosheet.guitar-pro.gpx</string>
+                <string>com.autosheet.guitar-pro.gp7</string>
+            </array>
+        </dict>
     </array>
     <key>CFBundleVersion</key>
     <string>1</string>
@@ -59,6 +77,94 @@
                 </array>
                 <key>public.mime-type</key>
                 <string>application/x-autosheet</string>
+            </dict>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp3</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 3</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp3</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp4</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 4</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp4</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp5</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 5</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp5</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gpx</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 6</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gpx</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp7</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 7</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp7</string>
+                </array>
             </dict>
         </dict>
     </array>

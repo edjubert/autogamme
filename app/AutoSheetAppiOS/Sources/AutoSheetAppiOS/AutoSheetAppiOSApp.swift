@@ -11,11 +11,38 @@ final class AppServices {
     let imports = ImportService()
     let bundleImports = BundleImportService()
     let tunings = TuningStore()
+    let guitarPro = GuitarProOpener()
 
     private init() {}
+
+    /// Aiguillage d'une URL entrante : partition Guitar Pro (`.gp3` à `.gp7`)
+    /// ou archive `.autosheet`.
+    func open(_ url: URL) {
+        if GuitarProFormat.supports(url) {
+            guitarPro.open(url)
+        } else {
+            bundleImports.submit(url)
+        }
+    }
+
+    /// Ouvre la partition GP5 de référence au lancement. Réservé au test
+    /// d'interface : le sélecteur de documents ne peut pas y choisir un fichier.
+    func openFixtureIfRequested() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-autosheet-fixture-gp5"),
+              let url = Bundle.main.url(
+                  forResource: "expected_tablature",
+                  withExtension: "gp5",
+                  subdirectory: "Fixtures"
+              )
+        else { return }
+        guitarPro.open(url)
+        #endif
+    }
 }
 
-/// Ouverture d'une archive `.autosheet` depuis AirDrop, Mail ou Fichiers.
+/// Ouverture d'une archive `.autosheet` ou d'une partition Guitar Pro depuis
+/// AirDrop, Mail ou Fichiers.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
@@ -24,7 +51,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         guard url.isFileURL else { return false }
         Task { @MainActor in
-            AppServices.shared.bundleImports.submit(url)
+            AppServices.shared.open(url)
         }
         return true
     }
@@ -42,8 +69,12 @@ struct AutoSheetAppiOSApp: App {
                 .environmentObject(services.imports)
                 .environmentObject(services.bundleImports)
                 .environmentObject(services.tunings)
+                .environmentObject(services.guitarPro)
                 .onOpenURL { url in
-                    services.bundleImports.submit(url)
+                    services.open(url)
+                }
+                .task {
+                    services.openFixtureIfRequested()
                 }
         }
     }
@@ -53,6 +84,7 @@ struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var imports: ImportService
     @EnvironmentObject private var bundleImports: BundleImportService
+    @EnvironmentObject private var guitarPro: GuitarProOpener
 
     var body: some View {
         TabView {
@@ -80,6 +112,22 @@ struct RootView: View {
             if case .finished = phase {
                 library.reload()
             }
+        }
+        // Le visualiseur s'ouvre en plein écran : sur iPhone une feuille
+        // laisserait trop peu de hauteur à la tablature.
+        .fullScreenCover(item: $guitarPro.file) { file in
+            GuitarProViewerSheet(file: file)
+        }
+        .alert(
+            "Fichier Guitar Pro",
+            isPresented: Binding(
+                get: { guitarPro.error != nil },
+                set: { if !$0 { guitarPro.error = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { guitarPro.error = nil }
+        } message: {
+            Text(guitarPro.error ?? "")
         }
     }
 }
