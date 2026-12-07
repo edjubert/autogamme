@@ -24,6 +24,20 @@ struct DetailView: View {
     @State private var assets: DisplayAssets?
     @StateObject private var player = Player()
 
+    /// Clé de rechargement : change quand l'accordage ou les sorties changent.
+    private var reloadKey: String {
+        let files = generation.manifest.files
+        return [
+            generation.id.uuidString,
+            generation.tuningId,
+            String(generation.manifest.cellMs),
+            String(generation.manifest.noteCount),
+            files.svg ?? "",
+            files.tabPdf ?? "",
+            files.playback ?? "",
+        ].joined(separator: "|")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -46,7 +60,7 @@ struct DetailView: View {
                 .padding(.vertical, 8)
         }
         .navigationTitle(generation.manifest.title)
-        .task(id: generation.id) {
+        .task(id: reloadKey) {
             loadAssets()
         }
         .onDisappear {
@@ -75,13 +89,21 @@ struct DetailView: View {
             Spacer()
             Picker("Accordage", selection: Binding(
                 get: { store.tuning(id: generation.tuningId).id },
-                set: { store.setTuning($0, for: generation.id) }
+                set: { newId in
+                    store.setTuning(newId, for: generation.id)
+                    Task { await store.rerenderGeneration(id: generation.id) }
+                }
             )) {
                 ForEach(store.tunings) { tuning in
                     Text(tuning.name).tag(tuning.id)
                 }
             }
             .frame(width: 200)
+            if store.isRerendering {
+                ProgressView()
+                    .controlSize(.small)
+                    .help("Recalcul de la partition et de la tablature…")
+            }
             Button {
                 store.pendingTuningId = generation.tuningId
                 store.selectSidebar(.tuner)
@@ -226,6 +248,11 @@ struct DetailView: View {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let error = store.tuningError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
             }
         }
     }

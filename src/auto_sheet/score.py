@@ -12,14 +12,21 @@ from pathlib import Path
 
 import pretty_midi
 
+from .tab import pitch_name
+
 
 def midi_to_musicxml(
     midi_path: Path,
     out_path: Path,
     title: str = "",
     bpm: float | None = None,
+    tuning: list[int] | None = None,
 ) -> Path:
-    """Convertit un fichier MIDI en MusicXML, quantifié en doubles croches."""
+    """Convertit un fichier MIDI en MusicXML, quantifié en doubles croches.
+
+    Avec un accordage non standard, l'instrument est libellé avec les cordes
+    (scordatura) pour que la partition indique l'accordage utilisé.
+    """
     from music21 import clef, converter, instrument, metadata, note, stream, tempo
 
     if bpm is None:
@@ -46,7 +53,11 @@ def midi_to_musicxml(
         for inst in list(part.recurse().getElementsByClass(instrument.Instrument)):
             if inst.activeSite is not None:
                 inst.activeSite.remove(inst)
-        part.insert(0, instrument.Guitar())
+        guitar = instrument.Guitar()
+        if tuning is not None:
+            names = " ".join(pitch_name(pitch) for pitch in tuning)
+            guitar.instrumentName = f"Guitare (scordatura {names})"
+        part.insert(0, guitar)
         first = next(iter(part.getElementsByClass(stream.Measure)), part)
         for existing in list(part.recurse().getElementsByClass(clef.Clef)):
             if existing.activeSite is not None:

@@ -20,6 +20,41 @@ PRODUCT_NAMES = {
     "partition.svg", "tablature.pdf", "manifest.json",
 }
 
+NOTE_SEMITONES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def _note_to_midi(value: str) -> int:
+    """Convertit 'D2', 'A#3', 'Eb4' en hauteur MIDI."""
+    text = value.strip()
+    if not text:
+        raise ValueError("note vide")
+    letter = text[0].upper()
+    if letter not in NOTE_SEMITONES:
+        raise ValueError(f"note invalide : {value}")
+    index = 1
+    semitone = NOTE_SEMITONES[letter]
+    while index < len(text) and text[index] in "#b":
+        semitone += 1 if text[index] == "#" else -1
+        index += 1
+    octave = int(text[index:])
+    return (octave + 1) * 12 + semitone
+
+
+def _parse_tuning(value: str | None) -> list[int] | None:
+    """Parse un accordage '--tuning D2,A2,D3,A3,D4,F4' (grave -> aigu)."""
+    if not value:
+        return None
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if len(parts) != 6:
+        raise ValueError("--tuning attend 6 hauteurs, de la corde grave à l'aiguë")
+    tuning = []
+    for part in parts:
+        try:
+            tuning.append(int(part))
+        except ValueError:
+            tuning.append(_note_to_midi(part))
+    return tuning
+
 
 @contextmanager
 def _publish_lock(directory: Path) -> Iterator[None]:
@@ -66,18 +101,32 @@ def main(argv: list[str] | None = None) -> int:
             "en partition MusicXML/SVG et tablature ASCII."
         ),
     )
-    parser.add_argument("source", help="URL YouTube ou chemin d'un fichier audio local")
+    parser.add_argument("source", nargs="?", help="URL YouTube ou chemin d'un fichier audio local")
     parser.add_argument("--out", default="output", help="dossier de sortie (défaut: output)")
+    parser.add_argument(
+        "--tuning",
+        help="accordage, 6 hauteurs grave -> aigu, ex. 'D2,A2,D3,A3,D4,F4'",
+    )
+    parser.add_argument(
+        "--rerender",
+        metavar="DIR",
+        help="régénère les sorties d'une génération existante avec le nouvel accordage",
+    )
     args = parser.parse_args(argv)
 
     try:
-        return _generate(args.source, Path(args.out).expanduser())
+        tuning = _parse_tuning(args.tuning)
+        if args.rerender:
+            return _rerender(Path(args.rerender).expanduser(), tuning)
+        if not args.source:
+            parser.error("source requise (URL ou fichier audio)")
+        return _generate(args.source, Path(args.out).expanduser(), tuning)
     except Exception as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 1
 
 
-def _generate(source: str, out_dir: Path) -> int:
+def _generate(source: str, out_dir: Path, tuning: list[int] | None = None) -> int:
     is_url = source.lower().startswith(("http://", "https://"))
     source_path = None if is_url else Path(source).expanduser()
     if source_path is not None and not source_path.is_file():
@@ -85,7 +134,7 @@ def _generate(source: str, out_dir: Path) -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".auto_sheet-", dir=out_dir) as temporary:
-        artifacts, manifest, audio = _stage(source, source_path, Path(temporary))
+        artifacts, manifest, audio = _stage(source, source_path, Path(temporary), tuning)
         _publish(out_dir, artifacts, manifest, source_path, audio)
 
     print("Terminé. Fichiers produits :")
@@ -94,18 +143,101 @@ def _generate(source: str, out_dir: Path) -> int:
     return 0
 
 
+def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
+    """Régénère les sorties d'une génération existante sans re-transcrire.
+
+    Réutilise transcription.mid et le manifeste du dossier, puis recalcule la
+    tablature, la partition, le rendu SVG, le PDF et le MIDI de lecture avec
+    le nouvel accordage.
+    """
+    from .playback import write_playback_midi
+    from .render import musicxml_to_svg
+    from .score import midi_to_musicxml
+    from .tab import TUNING, extract_notes, render_tab
+    from .tab_pdf import tab_to_pdf
+
+    manifest_path = directory / "manifest.json"
+    midi = directory / "transcription.mid"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"manifeste introuvable dans {directory}")
+    if not midi.is_file():
+        raise FileNotFoundError(f"transcription.mid introuvable dans {directory}")
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    title = data.get("title") or "transcription"
+    tuning = tuning or data.get("tuning") or TUNING
+
+    with TemporaryDirectory(prefix=".auto_sheet-", dir=directory) as temporary:
+        staging = Path(temporary)
+        notes, cell_duration = extract_notes(midi, tuning=tuning)
+        bpm = 60.0 / (cell_duration * 4)
+        xml = midi_to_musicxml(
+            midi,
+            staging / "partition.musicxml",
+            title=title,
+            bpm=bpm,
+            tuning=tuning,
+        )
+        tab = staging / "tablature.tab"
+        tab.write_text(render_tab(notes, cell_duration, tuning=tuning), encoding="utf-8")
+        playback = write_playback_midi(midi, staging / "lecture.mid", tuning=tuning)
+        try:
+            svg = musicxml_to_svg(xml, staging / "partition.svg")
+        except Exception as exc:
+            print(f"Rendu SVG ignoré : {exc}")
+            svg = None
+        try:
+            tab_pdf = tab_to_pdf(
+                midi,
+                staging / "tablature.pdf",
+                title=title,
+                tablature=(notes, cell_duration),
+                tuning=tuning,
+            )
+        except Exception as exc:
+            print(f"Rendu PDF de la tablature ignoré : {exc}")
+            tab_pdf = None
+
+        data["files"] = {
+            "audio": data.get("files", {}).get("audio"),
+            "midi": midi.name,
+            "playback": playback.name,
+            "musicxml": xml.name,
+            "tab": tab.name,
+            "svg": svg.name if svg else None,
+            "tabPdf": tab_pdf.name if tab_pdf else None,
+        }
+        data["tuning"] = tuning
+        data["cellMs"] = round(cell_duration * 1000, 1)
+        data["noteCount"] = len(notes)
+        data["bpm"] = round(bpm, 1)
+        new_manifest = staging / "manifest.json"
+        new_manifest.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        artifacts = [path for path in (xml, tab, playback, svg, tab_pdf) if path is not None]
+        _publish(directory, artifacts, new_manifest, None, midi)
+
+    print("Accordage appliqué. Fichiers mis à jour :")
+    for file in [*artifacts, new_manifest]:
+        print(f"  - {directory / file.name}")
+    return 0
+
+
 def _stage(
     source: str,
     source_path: Path | None,
     directory: Path,
+    tuning: list[int] | None = None,
 ) -> tuple[list[Path], Path, Path]:
     from .download import download_audio, fetch_title
     from .playback import write_playback_midi
     from .render import musicxml_to_svg
     from .score import midi_to_musicxml
-    from .tab import extract_notes, render_tab
+    from .tab import TUNING, extract_notes, render_tab
     from .tab_pdf import tab_to_pdf
     from .transcribe import transcribe
+
+    tuning = tuning or TUNING
 
     if source_path is None:
         print(f"Téléchargement de l'audio de {source} ...", flush=True)
@@ -125,14 +257,18 @@ def _stage(
     print(f"Transcription de {audio.name} ...", flush=True)
     midi = transcribe(audio, directory)
 
-    notes, cell_duration = extract_notes(midi)
+    notes, cell_duration = extract_notes(midi, tuning=tuning)
     bpm = 60.0 / (cell_duration * 4)
 
-    xml = midi_to_musicxml(midi, directory / "partition.musicxml", title=title, bpm=bpm)
+    xml = midi_to_musicxml(
+        midi, directory / "partition.musicxml", title=title, bpm=bpm, tuning=tuning
+    )
     tab = directory / "tablature.tab"
-    tab.write_text(render_tab(notes, cell_duration), encoding="utf-8")
+    tab.write_text(
+        render_tab(notes, cell_duration, tuning=tuning), encoding="utf-8"
+    )
     # MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
-    playback = write_playback_midi(midi, directory / "lecture.mid")
+    playback = write_playback_midi(midi, directory / "lecture.mid", tuning=tuning)
     try:
         svg = musicxml_to_svg(xml, directory / "partition.svg")
     except Exception as exc:
@@ -140,7 +276,11 @@ def _stage(
         svg = None
     try:
         tab_pdf = tab_to_pdf(
-            midi, directory / "tablature.pdf", title=title, tablature=(notes, cell_duration)
+            midi,
+            directory / "tablature.pdf",
+            title=title,
+            tablature=(notes, cell_duration),
+            tuning=tuning,
         )
     except Exception as exc:
         print(f"Rendu PDF de la tablature ignoré : {exc}")
@@ -162,6 +302,7 @@ def _stage(
         "cellMs": round(cell_duration * 1000, 1),
         "noteCount": len(notes),
         "bpm": round(bpm, 1),
+        "tuning": tuning,
     }
     manifest_path = directory / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -13,6 +13,25 @@ TUNING = [40, 45, 50, 55, 59, 64]
 STRING_NAMES = ["E", "A", "D", "G", "B", "e"]  # même ordre que TUNING
 MAX_FRET = 24
 
+NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def pitch_name(pitch: int) -> str:
+    """Nom de note (sans octave) d'une hauteur MIDI, ex. 65 -> 'F'."""
+    return NOTE_NAMES[pitch % 12]
+
+
+def tuning_names(tuning: list[int]) -> list[str]:
+    """Noms des cordes, de la plus grave à la plus aiguë.
+
+    La corde aiguë s'écrit en minuscule quand c'est un mi ('e'), convention
+    des tablatures ASCII.
+    """
+    names = [pitch_name(pitch) for pitch in tuning]
+    if names and names[-1] == "E":
+        names[-1] = "e"
+    return names
+
 
 @dataclass
 class TabNote:
@@ -28,6 +47,7 @@ def assign_string_fret(
     prev_string: int | None = None,
     *,
     used_strings: Collection[int] = (),
+    tuning: list[int] = TUNING,
 ) -> tuple[int, int] | None:
     """Choisit (corde, frette) pour une hauteur MIDI.
 
@@ -37,7 +57,7 @@ def assign_string_fret(
     """
     candidates = [
         (string, pitch - open_pitch)
-        for string, open_pitch in enumerate(TUNING)
+        for string, open_pitch in enumerate(tuning)
         if string not in used_strings and 0 <= pitch - open_pitch <= MAX_FRET
     ]
     if not candidates:
@@ -71,7 +91,7 @@ def compute_cell_duration(onsets: list[float]) -> float:
     return beat / 4
 
 
-def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
+def extract_notes(midi_path: Path, tuning: list[int] = TUNING) -> tuple[list[TabNote], float]:
     """Extrait les notes du MIDI et leur assigne corde et frette.
 
     Retourne (notes, durée d'une case de tablature en secondes).
@@ -94,7 +114,7 @@ def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
         # Les notes les plus aiguës occupent d'abord les cordes qu'elles peuvent atteindre.
         for pitch in sorted(pitches, reverse=True):
             start, end = pitches[pitch]
-            placed = assign_string_fret(pitch, used_strings=used_strings)
+            placed = assign_string_fret(pitch, used_strings=used_strings, tuning=tuning)
             if placed is not None:
                 string, fret = placed
                 used_strings.add(string)
@@ -111,7 +131,9 @@ def build_cells(notes: list[TabNote], cell_duration: float) -> dict[int, list[Ta
     return cells
 
 
-def render_tab(notes: list[TabNote], cell_duration: float) -> str:
+def render_tab(
+    notes: list[TabNote], cell_duration: float, tuning: list[int] = TUNING
+) -> str:
     """Rend les notes en tablature ASCII, sur une grille régulière."""
     if not notes:
         return "Aucune note détectée.\n"
@@ -119,24 +141,26 @@ def render_tab(notes: list[TabNote], cell_duration: float) -> str:
     max_cell = max(cells)
     width = 3
     tempo_estime = 60.0 / (cell_duration * 4)
+    names = tuning_names(tuning)
+    lignes_accordage = " ".join(names)
     lines = [
-        f"# accordage standard, une case = {cell_duration * 1000:.0f} ms "
+        f"# accordage {lignes_accordage}, une case = {cell_duration * 1000:.0f} ms "
         f"(tempo estimé ~{tempo_estime:.0f} BPM, une case = double croche)"
     ]
     for start in range(0, max_cell + 1, CELLS_PER_LINE):
         if start:
             lines.append("")
-        for string in reversed(range(len(TUNING))):
+        for string in reversed(range(len(tuning))):
             row = []
             for cell in range(start, min(start + CELLS_PER_LINE, max_cell + 1)):
                 frets = [note.fret for note in cells.get(cell, []) if note.string == string]
                 row.append(str(max(frets)).ljust(width - 1) + "-" if frets else "-" * width)
-            lines.append(STRING_NAMES[string] + "|" + "".join(row))
+            lines.append(names[string] + "|" + "".join(row))
     return "\n".join(lines) + "\n"
 
 
-def write_tab(midi_path: Path, out_path: Path) -> Path:
+def write_tab(midi_path: Path, out_path: Path, tuning: list[int] = TUNING) -> Path:
     """Écrit la tablature ASCII du MIDI dans out_path."""
-    notes, cell_duration = extract_notes(midi_path)
-    out_path.write_text(render_tab(notes, cell_duration), encoding="utf-8")
+    notes, cell_duration = extract_notes(midi_path, tuning=tuning)
+    out_path.write_text(render_tab(notes, cell_duration, tuning=tuning), encoding="utf-8")
     return out_path

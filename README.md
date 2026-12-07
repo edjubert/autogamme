@@ -29,7 +29,19 @@ partition/tablature sont disponibles.
 auto_sheet "https://www.youtube.com/watch?v=..." --out mon_morceau
 # ou avec un fichier audio local
 auto_sheet mon_morceau.wav --out mon_morceau
+
+# avec un accordage spécifique (6 hauteurs, corde grave -> aiguë)
+auto_sheet mon_morceau.wav --out koyunbaba --tuning D2,A2,D3,A3,D4,F4
+
+# recalculer une génération existante avec un autre accordage, sans re-transcrire
+auto_sheet --rerender koyunbaba --tuning D2,A2,D3,A3,D4,F4
 ```
+
+L'accordage est enregistré dans `manifest.json` (`tuning`, hauteurs MIDI) et
+reprend les frettes de la tablature : la hauteur jouée vaut corde à vide +
+frette, donc changer d'accordage transpose automatiquement la tablature, les
+libellés de cordes, le PDF et le MIDI de lecture. La partition MusicXML reste
+en hauteur réelle et indique la scordatura dans le nom de l'instrument.
 
 Produits dans le dossier de sortie :
 

@@ -17,14 +17,16 @@ GUITAR_PROGRAM = 24  # guitare classique (nylon), programme General MIDI
 VELOCITY = 80
 
 
-def write_playback_midi(midi_path: Path, out_path: Path) -> Path:
+def write_playback_midi(
+    midi_path: Path, out_path: Path, tuning: list[int] = TUNING
+) -> Path:
     """Écrit un MIDI de lecture fidèle à la tablature, à partir d'un MIDI source."""
-    notes, cell_duration = extract_notes(midi_path)
+    notes, cell_duration = extract_notes(midi_path, tuning=tuning)
     bpm = 60.0 / (cell_duration * 4)
     playback = pretty_midi.PrettyMIDI(initial_tempo=bpm)
     guitar = pretty_midi.Instrument(program=GUITAR_PROGRAM, name="guitare")
     for note in notes:
-        pitch = TUNING[note.string] + note.fret
+        pitch = tuning[note.string] + note.fret
         start = round(note.start / cell_duration) * cell_duration
         end = max(note.end, start + cell_duration * 0.6)
         guitar.notes.append(

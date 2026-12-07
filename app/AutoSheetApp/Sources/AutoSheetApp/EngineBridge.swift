@@ -25,17 +25,47 @@ enum EngineError: LocalizedError {
 
 /// Pont vers le CLI Python auto_sheet, appelé en sous-processus.
 enum EngineBridge {
-    static func generate(enginePath: String, source: String, outDir: URL) async throws {
-        try await withCheckedThrowingContinuation { continuation in
+    /// Génère une nouvelle transcription, avec l'accordage demandé si fourni.
+    static func generate(
+        enginePath: String,
+        source: String,
+        outDir: URL,
+        tuning: [Int]? = nil
+    ) async throws {
+        var arguments = ["--out", outDir.path]
+        appendTuning(tuning, to: &arguments)
+        arguments.append(contentsOf: ["--", source])
+        try await run(enginePath: enginePath, arguments: arguments)
+    }
+
+    /// Recalcule tablature, partition et MIDI de lecture avec un nouvel accordage,
+    /// sans re-télécharger ni re-transcrire.
+    static func rerender(
+        enginePath: String,
+        directory: URL,
+        tuning: [Int]
+    ) async throws {
+        var arguments = ["--rerender", directory.path]
+        appendTuning(tuning, to: &arguments)
+        try await run(enginePath: enginePath, arguments: arguments)
+    }
+
+    private static func appendTuning(_ tuning: [Int]?, to arguments: inout [String]) {
+        guard let tuning, tuning.count == 6 else { return }
+        arguments.append(contentsOf: ["--tuning", tuning.map(String.init).joined(separator: ",")])
+    }
+
+    private static func run(enginePath: String, arguments: [String]) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try run(enginePath: enginePath, source: source, outDir: outDir)
+                    try runSync(enginePath: enginePath, arguments: arguments)
                 })
             }
         }
     }
 
-    private static func run(enginePath: String, source: String, outDir: URL) throws {
+    private static func runSync(enginePath: String, arguments: [String]) throws {
         let path = (enginePath as NSString).expandingTildeInPath
         guard !path.isEmpty, FileManager.default.isExecutableFile(atPath: path) else {
             throw EngineError.engineNotFound(path)
@@ -43,7 +73,7 @@ enum EngineBridge {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["--out", outDir.path, "--", source]
+        process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         var pathEntries = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         if let inheritedPath = environment["PATH"], !inheritedPath.isEmpty {

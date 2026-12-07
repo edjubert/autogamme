@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .tab import STRING_NAMES, TabNote, build_cells, extract_notes
+from .tab import TUNING, TabNote, build_cells, extract_notes, tuning_names
 
 CELLS_PER_SYSTEM = 16  # une mesure 4/4 en doubles croches
 
@@ -15,6 +15,7 @@ def tab_to_pdf(
     title: str = "tablature",
     *,
     tablature: tuple[list[TabNote], float] | None = None,
+    tuning: list[int] = TUNING,
 ) -> Path:
     """Dessine la tablature du MIDI dans un PDF A4 portrait."""
     try:
@@ -26,7 +27,9 @@ def tab_to_pdf(
             "pip install 'auto_sheet[render]'"
         ) from exc
 
-    notes, cell_duration = tablature if tablature is not None else extract_notes(midi_path)
+    notes, cell_duration = (
+        tablature if tablature is not None else extract_notes(midi_path, tuning=tuning)
+    )
     cells = build_cells(notes, cell_duration)
     max_cell = max(cells) if cells else 0
 
@@ -71,7 +74,7 @@ def tab_to_pdf(
             pdf.setLineWidth(0.7)
             pdf.line(margin + label_w, y, page_w - margin, y)
             pdf.setFont("Helvetica", 8)
-            pdf.drawString(margin, y - 3, STRING_NAMES[5 - row])
+            pdf.drawString(margin, y - 3, tuning_names(tuning)[5 - row])
         # Barres verticales : toutes les 4 cases (temps), plus forte à chaque système.
         for beat in range(CELLS_PER_SYSTEM // 4 + 1):
             x = margin + label_w + beat * 4 * cell_w

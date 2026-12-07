@@ -12,6 +12,8 @@ final class Store: ObservableObject {
     @Published var searchSource = ""
     @Published private(set) var isGenerating = false
     @Published private(set) var generationError: String?
+    @Published private(set) var isRerendering = false
+    @Published private(set) var tuningError: String?
     @Published var storageError: String?
 
     private let rootDir: URL
@@ -177,11 +179,14 @@ final class Store: ObservableObject {
         let outDir = generationsDir(for: id.uuidString)
         let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
         let tuningId = settings.defaultTuningId
+        let pitches = tuning(id: tuningId).stringPitches
         var directoryCreated = false
         do {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             directoryCreated = true
-            try await EngineBridge.generate(enginePath: enginePath, source: source, outDir: outDir)
+            try await EngineBridge.generate(
+                enginePath: enginePath, source: source, outDir: outDir, tuning: pitches
+            )
             let manifest = try readManifest(in: outDir)
             let generation = Generation(
                 id: id, dirName: id.uuidString, manifest: manifest, tuningId: tuningId,
@@ -252,6 +257,29 @@ final class Store: ObservableObject {
 
     func setTuning(_ tuningId: String, for id: UUID) {
         updateGeneration(id) { $0.tuningId = tuningId }
+    }
+
+    /// Recalcule tablature, partition, rendus et MIDI de lecture avec
+    /// l'accordage courant de la génération, sans re-transcrire l'audio.
+    func rerenderGeneration(id: UUID) async {
+        guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
+        isRerendering = true
+        tuningError = nil
+        defer { isRerendering = false }
+        let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+        let pitches = tuning(id: generation.tuningId).stringPitches
+        do {
+            let directory = generationsDir(for: generation.dirName)
+            try await EngineBridge.rerender(
+                enginePath: enginePath,
+                directory: directory,
+                tuning: pitches
+            )
+            let manifest = try readManifest(in: directory)
+            updateGeneration(id) { $0.manifest = manifest }
+        } catch {
+            tuningError = error.localizedDescription
+        }
     }
 
     func generations(usingTuning id: String) -> [Generation] {
