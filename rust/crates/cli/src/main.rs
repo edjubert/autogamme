@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
+use auto_sheet_audio::analyse_rhythm;
 use auto_sheet_model::{
     read_midi, Grid, Manifest, ManifestFiles, MidiNote, TabDocument, TabDocumentNote, TabNote,
     Tuning, STANDARD_TUNING,
@@ -212,12 +213,8 @@ fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override
 }
 
 fn rhythm(samples: &[f32]) -> (Grid, u8) {
-    // TODO(merge audio) : remplacer par analyse_rhythm pour ne calculer qu'une fois.
-    match auto_sheet_audio::beat_times(samples, SAMPLE_RATE) {
-        Some(beats) => (
-            Grid::from_beats(beats),
-            auto_sheet_audio::meter(samples, SAMPLE_RATE),
-        ),
+    match analyse_rhythm(samples, SAMPLE_RATE) {
+        Some(analysis) => (Grid::from_beats(analysis.beats), analysis.meter),
         None => (Grid::uniform(0.25), 4),
     }
 }
