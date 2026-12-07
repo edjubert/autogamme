@@ -2,22 +2,30 @@
 //!
 //! Contrat (voir src/auto_sheet/score.py) : une partie "Guitar", nom
 //! d'instrument "Guitare (scordatura D A D A D F)" si l'accordage n'est pas le
-//! classique, clé de tablature, tempo (per-minute), signature de mesure
-//! beats_per_bar/4, titre dans movement-title, notes quantifiées sur la grille
-//! (une note par (case, corde), durées = case).
+//! classique, tempo (per-minute), signature de mesure beats_per_bar/4, titre
+//! dans movement-title, notes quantifiées sur la grille (une note par (case,
+//! corde), durées = case).
+//!
+//! Deux sorties, même contenu musical :
+//!
+//! - [`write_musicxml`] / [`to_musicxml`] : la partition en notation standard,
+//!   clé de sol 8vb (`clef-octave-change -1`), sans `<staff-details>` ni
+//!   `<technical>`. C'est la partition affichée dans l'app (Verovio fait
+//!   `partition.svg`).
+//! - [`write_tab_musicxml`] / [`to_tab_musicxml`] : la tablature, clé
+//!   `<sign>TAB</sign>`, `<staff-details>` à six cordes et `<technical>` par
+//!   note. C'est la sortie rendue en tablature par MuseScore et Verovio.
 //!
 //! Divisions = 4 : une case (double croche) vaut une division, un temps en vaut
 //! quatre. Les cases vides d'une mesure sont comblées par des silences d'une
 //! case, une mesure entièrement vide par un silence de mesure.
 //!
 //! Les hauteurs écrites sont les hauteurs des [`TabNote`] (hauteur réelle MIDI),
-//! on ne transpose pas : la corde et la frette sont écrites à part, dans
-//! `<technical>`.
+//! comme le fait le moteur Python : la clé 8vb porte déjà le décalage d'octave,
+//! on ne transpose pas une seconde fois.
 //!
-//! Tablature : les `<attributes>` de la première mesure décrivent une portée à
-//! six cordes (`<staff-details>` avec `<staff-lines>6</staff-lines>` et les six
-//! `<staff-tuning>`, `line 1` = corde la plus grave), la clé est la clé de
-//! tablature (`<sign>TAB</sign>`), et chaque note frettée porte
+//! Tablature : `<staff-details>` avec `<staff-lines>6</staff-lines>` et les six
+//! `<staff-tuning>` (`line 1` = corde la plus grave), et par note frettée
 //! `<notations><technical>` avec `<fret>` puis `<string>` (numérotation
 //! MusicXML : `string 1` = corde la plus aiguë) et `<harmonic><natural/>` pour
 //! une harmonique naturelle.
@@ -25,9 +33,8 @@
 //! La clé de tablature n'est pas décorative : sans elle, MuseScore 4.7.8 garde
 //! une portée standard, applique quand même `<staff-lines>6</staff-lines>` (d'où
 //! une portée à six lignes) et jette les `<fret>`/`<string>` (il ne les lit que
-//! sur une portée reconnue comme tablature). Avec elle, la même partition
-//! s'ouvre en tablature avec les frettes attendues. Les hauteurs restent dans
-//! `<pitch>`, donc la notation standard est conservée dans le fichier.
+//! sur une portée reconnue comme tablature). C'est pourquoi les deux sorties
+//! sont distinctes plutôt que fusionnées dans un seul fichier.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,7 +61,43 @@ const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// Écrit un MusicXML lisible par MuseScore/Verovio.
+/// Clé et éléments propres à la tablature.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    /// Notation standard, clé de sol 8vb (partition de l'app).
+    Standard,
+    /// Tablature, clé TAB et `<staff-details>` (rendu tablature).
+    Tablature,
+}
+
+/// Contenu musical commun aux deux sorties.
+struct Score<'a> {
+    notes: &'a [TabNote],
+    tuning: &'a Tuning,
+    title: &'a str,
+    bpm: f64,
+    beats_per_bar: u8,
+}
+
+impl<'a> Score<'a> {
+    fn new(
+        notes: &'a [TabNote],
+        tuning: &'a Tuning,
+        title: &'a str,
+        bpm: f64,
+        beats_per_bar: u8,
+    ) -> Self {
+        Self {
+            notes,
+            tuning,
+            title,
+            bpm,
+            beats_per_bar,
+        }
+    }
+}
+
+/// Écrit la partition en notation standard (clé de sol 8vb).
 pub fn write_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -64,7 +107,29 @@ pub fn write_musicxml(
     beats_per_bar: u8,
     out: &Path,
 ) -> Result<()> {
-    let xml = to_musicxml(notes, grid, tuning, title, bpm, beats_per_bar);
+    let score = Score::new(notes, tuning, title, bpm, beats_per_bar);
+    // La grille ne sert qu'à placer les cases en amont (durées fixées au contrat).
+    let _ = grid;
+    write(&score, Layout::Standard, out)
+}
+
+/// Écrit la tablature (clé TAB, `<staff-details>`, `<technical>`).
+pub fn write_tab_musicxml(
+    notes: &[TabNote],
+    grid: &Grid,
+    tuning: &Tuning,
+    title: &str,
+    bpm: f64,
+    beats_per_bar: u8,
+    out: &Path,
+) -> Result<()> {
+    let score = Score::new(notes, tuning, title, bpm, beats_per_bar);
+    let _ = grid;
+    write(&score, Layout::Tablature, out)
+}
+
+fn write(score: &Score, layout: Layout, out: &Path) -> Result<()> {
+    let xml = render(score, layout);
     if let Some(parent) = out.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
@@ -74,7 +139,7 @@ pub fn write_musicxml(
     std::fs::write(out, xml).with_context(|| format!("écriture de {}", out.display()))
 }
 
-/// Construit le MusicXML en mémoire (même contrat que [`write_musicxml`]).
+/// Construit la partition standard en mémoire (même contrat que [`write_musicxml`]).
 pub fn to_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -83,13 +148,41 @@ pub fn to_musicxml(
     bpm: f64,
     beats_per_bar: u8,
 ) -> String {
-    // Les durées sont fixées par le contrat (une case = une division), la grille
-    // ne sert qu'à placer les cases en amont.
     let _ = grid;
-    let meter = if beats_per_bar == 0 { 4 } else { beats_per_bar } as i64;
+    render(
+        &Score::new(notes, tuning, title, bpm, beats_per_bar),
+        Layout::Standard,
+    )
+}
+
+/// Construit la tablature en mémoire (même contrat que [`write_tab_musicxml`]).
+pub fn to_tab_musicxml(
+    notes: &[TabNote],
+    grid: &Grid,
+    tuning: &Tuning,
+    title: &str,
+    bpm: f64,
+    beats_per_bar: u8,
+) -> String {
+    let _ = grid;
+    render(
+        &Score::new(notes, tuning, title, bpm, beats_per_bar),
+        Layout::Tablature,
+    )
+}
+
+fn render(score: &Score, layout: Layout) -> String {
+    let notes = score.notes;
+    let tuning = score.tuning;
+    let title = score.title;
+    let meter = if score.beats_per_bar == 0 {
+        4
+    } else {
+        score.beats_per_bar
+    } as i64;
     let measure_cells = meter * DIVISIONS;
-    let bpm = if bpm.is_finite() && bpm > 0.0 {
-        bpm
+    let bpm = if score.bpm.is_finite() && score.bpm > 0.0 {
+        score.bpm
     } else {
         DEFAULT_BPM
     };
@@ -164,7 +257,7 @@ pub fn to_musicxml(
     for bar in 0..bar_count {
         line(&mut xml, 2, &format!("<measure number=\"{}\">", bar + 1));
         if bar == 0 {
-            push_attributes(&mut xml, meter, tuning);
+            push_attributes(&mut xml, meter, tuning, layout);
             push_tempo(&mut xml, bpm);
         }
         match bars.get(&bar) {
@@ -172,7 +265,7 @@ pub fn to_musicxml(
                 for offset in 0..measure_cells {
                     match cells.get(&offset) {
                         None => push_rest(&mut xml),
-                        Some(group) => push_chord(&mut xml, group),
+                        Some(group) => push_chord(&mut xml, group, layout),
                     }
                 }
             }
@@ -210,7 +303,7 @@ fn pitch_parts(pitch: i32) -> (&'static str, Option<i32>, i32) {
     }
 }
 
-fn push_attributes(xml: &mut String, meter: i64, tuning: &Tuning) {
+fn push_attributes(xml: &mut String, meter: i64, tuning: &Tuning, layout: Layout) {
     line(xml, 3, "<attributes>");
     line(xml, 4, &format!("<divisions>{DIVISIONS}</divisions>"));
     line(xml, 4, "<key>");
@@ -221,10 +314,21 @@ fn push_attributes(xml: &mut String, meter: i64, tuning: &Tuning) {
     line(xml, 5, "<beat-type>4</beat-type>");
     line(xml, 4, "</time>");
     line(xml, 4, "<clef>");
-    line(xml, 5, "<sign>TAB</sign>");
-    line(xml, 5, "<line>5</line>");
+    match layout {
+        Layout::Standard => {
+            line(xml, 5, "<sign>G</sign>");
+            line(xml, 5, "<line>2</line>");
+            line(xml, 5, "<clef-octave-change>-1</clef-octave-change>");
+        }
+        Layout::Tablature => {
+            line(xml, 5, "<sign>TAB</sign>");
+            line(xml, 5, "<line>5</line>");
+        }
+    }
     line(xml, 4, "</clef>");
-    push_staff_details(xml, tuning);
+    if layout == Layout::Tablature {
+        push_staff_details(xml, tuning);
+    }
     line(xml, 3, "</attributes>");
 }
 
@@ -262,15 +366,15 @@ fn push_tempo(xml: &mut String, bpm: f64) {
 }
 
 /// Notes d'une même case : la plus grave sans `<chord/>`, les autres en accord.
-fn push_chord(xml: &mut String, group: &[TabNote]) {
+fn push_chord(xml: &mut String, group: &[TabNote], layout: Layout) {
     let mut pitches: Vec<TabNote> = group.to_vec();
     pitches.sort_by(|a, b| a.pitch.cmp(&b.pitch).then(a.string.cmp(&b.string)));
     for (index, note) in pitches.iter().enumerate() {
-        push_pitch_note(xml, note, index > 0);
+        push_pitch_note(xml, note, index > 0, layout);
     }
 }
 
-fn push_pitch_note(xml: &mut String, note: &TabNote, chord: bool) {
+fn push_pitch_note(xml: &mut String, note: &TabNote, chord: bool, layout: Layout) {
     line(xml, 3, "<note>");
     if chord {
         line(xml, 4, "<chord/>");
@@ -287,7 +391,9 @@ fn push_pitch_note(xml: &mut String, note: &TabNote, chord: bool) {
     line(xml, 4, &format!("<instrument id=\"{INSTRUMENT_ID}\"/>"));
     line(xml, 4, "<voice>1</voice>");
     line(xml, 4, &format!("<type>{CELL_TYPE}</type>"));
-    push_technical(xml, note);
+    if layout == Layout::Tablature {
+        push_technical(xml, note);
+    }
     line(xml, 3, "</note>");
 }
 

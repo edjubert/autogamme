@@ -111,8 +111,8 @@ fn empty_score_is_a_single_silent_measure() {
     assert_eq!(count(&xml, "<pitch>"), 0);
     assert_eq!(count(&xml, "<chord/>"), 0);
     assert!(xml.contains("<per-minute>120</per-minute>"));
-    assert!(xml.contains("<sign>TAB</sign>"));
-    assert_eq!(count(&xml, "<staff-lines>6</staff-lines>"), 1);
+    assert!(xml.contains("<clef-octave-change>-1</clef-octave-change>"));
+    assert_eq!(count(&xml, "<staff-details>"), 0, "pas de tablature ici");
 }
 
 #[test]
@@ -193,4 +193,24 @@ fn standard_tuning_keeps_plain_instrument_name() {
     let xml = render(&[note(0, 0, 0)], 120.0, 4);
     assert!(xml.contains("<instrument-name>Guitar</instrument-name>"));
     assert!(!xml.contains("scordatura"));
+}
+
+/// La partition reste en notation standard : clé de sol 8vb, rien de tablature.
+#[test]
+fn standard_layout_is_g_clef_without_technical() {
+    let notes = [note(0, 0, 3), note(0, 1, 2), note(4, 5, 1)];
+    let xml = render(&notes, 120.0, 4);
+    assert!(xml.contains("<sign>G</sign>"));
+    assert!(xml.contains("<line>2</line>"));
+    assert!(xml.contains("<clef-octave-change>-1</clef-octave-change>"));
+    assert!(!xml.contains("<sign>TAB</sign>"));
+    assert!(!xml.contains("<staff-details>"), "pas de staff-details");
+    assert!(!xml.contains("<staff-tuning"), "pas d'accordage");
+    assert!(!xml.contains("<technical>"), "pas de corde ni de frette");
+    assert!(!xml.contains("<fret>"));
+    assert!(!xml.contains("<string>"));
+    // Le contenu musical reste complet.
+    assert_eq!(count(&xml, "<pitch>"), 3);
+    assert_eq!(count(&xml, "<chord/>"), 1);
+    assert_eq!(count(&xml, "<measure number="), 1);
 }

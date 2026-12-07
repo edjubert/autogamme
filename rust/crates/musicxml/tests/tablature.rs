@@ -4,9 +4,14 @@
 //! la plus grave côté accordage (`line`) mais la plus aiguë côté `<string>`. Le
 //! document interne compte les cordes de 0 (grave) à 5 (aiguë), d'où
 //! `string = 6 - index`.
+//!
+//! Les tests passent par l'API publique [`write_tab_musicxml`] (celle que le CLI
+//! appellera) et relisent le fichier produit.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use auto_sheet_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
-use auto_sheet_musicxml::to_musicxml;
+use auto_sheet_musicxml::{to_musicxml, write_tab_musicxml};
 
 /// Accordage Koyunbaba : D A D A D F (ré grave à fa aigu).
 const KOYUNBABA: Tuning = [38, 45, 50, 57, 62, 65];
@@ -47,7 +52,22 @@ fn note(cell: i64, string: usize, fret: i32, harmonic: bool) -> TabNote {
 }
 
 fn render(notes: &[TabNote], tuning: &Tuning) -> String {
-    to_musicxml(notes, &Grid::uniform(0.125), tuning, "Titre", 120.0, 4)
+    render_with(notes, &Grid::uniform(0.125), tuning, "Titre", 120.0)
+}
+
+/// Écrit la tablature par [`write_tab_musicxml`] puis relit le fichier.
+fn render_with(notes: &[TabNote], grid: &Grid, tuning: &Tuning, title: &str, bpm: f64) -> String {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "auto_sheet_tablature_{}_{}.musicxml",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    write_tab_musicxml(notes, grid, tuning, title, bpm, 4, &path)
+        .expect("écriture de la tablature");
+    let xml = std::fs::read_to_string(&path).expect("relecture de la tablature");
+    let _ = std::fs::remove_file(&path);
+    xml
 }
 
 /// Couples (frette, corde) lus dans les `<technical>`, dans l'ordre du document.
@@ -244,7 +264,7 @@ fn koyunbaba_extract_keeps_expected_frets() {
             harmonic: false,
         })
         .collect();
-    let xml = to_musicxml(&notes, &grid, &KOYUNBABA, "Koyunbaba", 132.0, 4);
+    let xml = render_with(&notes, &grid, &KOYUNBABA, "Koyunbaba", 132.0);
 
     // Corde la plus grave de l'accordage en line 1, la plus aiguë en line 6.
     assert_eq!(tuning_of(&xml, 1), ("D".to_string(), None, 2));
@@ -264,4 +284,63 @@ fn koyunbaba_extract_keeps_expected_frets() {
     assert_eq!(found.iter().filter(|(fret, _)| *fret == 4).count(), 6);
     assert!(xml.contains("<alter>1</alter>"), "Do#3 écrit avec un dièse");
     assert_eq!(count(&xml, "<technical>"), KOYUNBABA_EXTRACT.len());
+}
+
+/// Les deux sorties ne diffèrent que par la mise en tablature : mêmes hauteurs,
+/// mêmes durées, même en-tête.
+#[test]
+fn standard_and_tablature_share_the_same_pitches() {
+    let notes = [
+        note(0, 0, 3, false),
+        note(0, 1, 2, false),
+        note(4, 5, 0, false),
+        note(8, 2, 7, true),
+    ];
+    let grid = Grid::uniform(0.125);
+    let standard = to_musicxml(&notes, &grid, &STANDARD_TUNING, "Titre", 120.0, 4);
+    let tablature = render(&notes, &STANDARD_TUNING);
+
+    /// Suite des (degré, altération, octave) des `<pitch>` du document.
+    fn pitches(xml: &str) -> Vec<(String, Option<i32>, i32)> {
+        xml.split("<pitch>")
+            .skip(1)
+            .map(|block| {
+                let step = block
+                    .split("<step>")
+                    .nth(1)
+                    .and_then(|rest| rest.split("</step>").next())
+                    .expect("degré")
+                    .to_string();
+                let alter = field(block, "<alter>", "</alter>");
+                let octave = field(block, "<octave>", "</octave>").expect("octave");
+                (step, alter, octave)
+            })
+            .collect()
+    }
+
+    assert_eq!(pitches(&standard), pitches(&tablature));
+    assert_eq!(count(&standard, "<note>"), count(&tablature, "<note>"));
+    assert_eq!(count(&standard, "<rest/>"), count(&tablature, "<rest/>"));
+    assert_eq!(
+        count(&standard, "<measure number="),
+        count(&tablature, "<measure number=")
+    );
+
+    // Seule la tablature porte la clé TAB, l'accordage et les cordes.
+    assert!(standard.contains("<sign>G</sign>"));
+    assert!(!standard.contains("<technical>"));
+    assert!(tablature.contains("<sign>TAB</sign>"));
+    assert_eq!(count(&tablature, "<technical>"), 4);
+    // L'en-tête est commun (titre, tempo, programme, numéro de mesure).
+    for needle in [
+        "<movement-title>Titre</movement-title>",
+        "<per-minute>120</per-minute>",
+        "<midi-program>24</midi-program>",
+        "<part-name>Guitar</part-name>",
+    ] {
+        assert!(
+            standard.contains(needle) && tablature.contains(needle),
+            "{needle}"
+        );
+    }
 }
