@@ -179,7 +179,11 @@ struct DetailView: View {
     private func cursorCell(in tablature: Tablature?) -> Int? {
         let cellMs = generation.manifest.cellMs
         guard player.duration > 0, generation.manifest.noteCount > 0, cellMs > 0,
-              let cell = Int(exactly: (player.currentTime * 1000 / cellMs).rounded(.toNearestOrEven)),
+              let cell = TabGrid.cell(
+                for: player.currentTime,
+                beats: generation.manifest.beats,
+                cellMs: cellMs
+              ),
               cell >= 0 else { return nil }
         if let tablature, cell >= tablature.cellCount { return nil }
         return cell

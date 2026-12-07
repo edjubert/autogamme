@@ -175,18 +175,23 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
     title = data.get("title") or "transcription"
     tuning = tuning or data.get("tuning") or TUNING
 
+    from .grid import Grid
+    from .tempo import beat_times_from_audio
+
     audio_name = (data.get("files") or {}).get("audio")
     audio_path = directory / audio_name if audio_name else None
-    cell_hint = (
-        cell_duration_from_audio(audio_path)
+    beats = (
+        beat_times_from_audio(audio_path)
         if audio_path is not None and audio_path.is_file()
         else None
     )
 
     with TemporaryDirectory(prefix=".auto_sheet-", dir=directory) as temporary:
         staging = Path(temporary)
-        notes, cell_duration = extract_notes(midi, tuning=tuning, cell_duration=cell_hint)
-        bpm = 60.0 / (cell_duration * 4)
+        notes, grid = extract_notes(
+            midi, tuning=tuning, grid=Grid(beats=beats) if beats else None
+        )
+        bpm = grid.tempo_bpm()
         xml = midi_to_musicxml(
             midi,
             staging / "partition.musicxml",
@@ -195,8 +200,10 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
             tuning=tuning,
         )
         tab = staging / "tablature.tab"
-        tab.write_text(render_tab(notes, cell_duration, tuning=tuning), encoding="utf-8")
-        playback = write_playback_midi(midi, staging / "lecture.mid", tuning=tuning)
+        tab.write_text(render_tab(notes, grid=grid, tuning=tuning), encoding="utf-8")
+        playback = write_playback_midi(
+            midi, staging / "lecture.mid", tuning=tuning, grid=grid
+        )
         try:
             svg = musicxml_to_svg(xml, staging / "partition.svg")
         except Exception as exc:
@@ -207,7 +214,7 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
                 midi,
                 staging / "tablature.pdf",
                 title=title,
-                tablature=(notes, cell_duration),
+                tablature=(notes, grid),
                 tuning=tuning,
             )
         except Exception as exc:
@@ -224,9 +231,10 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
             "tabPdf": tab_pdf.name if tab_pdf else None,
         }
         data["tuning"] = tuning
-        data["cellMs"] = round(cell_duration * 1000, 1)
+        data["cellMs"] = round(60000.0 / (bpm * 4), 1)
         data["noteCount"] = len(notes)
         data["bpm"] = round(bpm, 1)
+        data["beats"] = grid.beats
         new_manifest = staging / "manifest.json"
         new_manifest.write_text(
             json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -253,7 +261,8 @@ def _stage(
     from .score import midi_to_musicxml
     from .tab import TUNING, extract_notes, render_tab
     from .tab_pdf import tab_to_pdf
-    from .tempo import cell_duration_from_audio
+    from .grid import Grid
+    from .tempo import beat_times_from_audio
     from .transcribe import transcribe
 
     tuning = tuning or TUNING
@@ -276,20 +285,19 @@ def _stage(
     print(f"Transcription de {audio.name} ...", flush=True)
     midi = transcribe(audio, directory)
 
-    notes, cell_duration = extract_notes(
-        midi, tuning=tuning, cell_duration=cell_duration_from_audio(audio)
-    )
-    bpm = 60.0 / (cell_duration * 4)
+    beats = beat_times_from_audio(audio)
+    notes, grid = extract_notes(midi, tuning=tuning, grid=Grid(beats=beats) if beats else None)
+    bpm = grid.tempo_bpm()
 
     xml = midi_to_musicxml(
         midi, directory / "partition.musicxml", title=title, bpm=bpm, tuning=tuning
     )
     tab = directory / "tablature.tab"
-    tab.write_text(
-        render_tab(notes, cell_duration, tuning=tuning), encoding="utf-8"
-    )
+    tab.write_text(render_tab(notes, grid=grid, tuning=tuning), encoding="utf-8")
     # MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
-    playback = write_playback_midi(midi, directory / "lecture.mid", tuning=tuning)
+    playback = write_playback_midi(
+        midi, directory / "lecture.mid", tuning=tuning, grid=grid
+    )
     try:
         svg = musicxml_to_svg(xml, directory / "partition.svg")
     except Exception as exc:
@@ -300,7 +308,7 @@ def _stage(
             midi,
             directory / "tablature.pdf",
             title=title,
-            tablature=(notes, cell_duration),
+            tablature=(notes, grid),
             tuning=tuning,
         )
     except Exception as exc:
@@ -320,10 +328,11 @@ def _stage(
             "svg": svg.name if svg else None,
             "tabPdf": tab_pdf.name if tab_pdf else None,
         },
-        "cellMs": round(cell_duration * 1000, 1),
+        "cellMs": round(60000.0 / (bpm * 4), 1),
         "noteCount": len(notes),
         "bpm": round(bpm, 1),
         "tuning": tuning,
+        "beats": grid.beats,
     }
     manifest_path = directory / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")

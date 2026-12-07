@@ -43,8 +43,8 @@ def test_extract_notes_with_scordatura(tmp_path: Path):
 
 def test_tab_labels_and_header_use_the_tuning(tmp_path: Path):
     midi = _midi_with(tmp_path, [65, 64, 38])
-    notes, cell = extract_notes(midi, tuning=KOYUNBABA)
-    text = render_tab(notes, cell, tuning=KOYUNBABA)
+    notes, grid = extract_notes(midi, tuning=KOYUNBABA)
+    text = render_tab(notes, grid=grid, tuning=KOYUNBABA)
     assert "accordage D A D A D F" in text
     assert [line[:2] for line in text.splitlines()[1:7]] == ["F|", "D|", "A|", "D|", "A|", "D|"]
 

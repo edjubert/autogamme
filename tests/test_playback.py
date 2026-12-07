@@ -25,14 +25,14 @@ def test_playback_uses_written_tab_pitches(tmp_path: Path):
     source = _source_midi(tmp_path)
     playback = write_playback_midi(source, tmp_path / "lecture.mid")
 
-    notes, cell = extract_notes(source)
+    notes, grid = extract_notes(source)
     result = pretty_midi.PrettyMIDI(str(playback))
     played = sorted(
         (round(note.start, 3), note.pitch)
         for note in result.instruments[0].notes
     )
     expected = sorted(
-        (round(round(note.start / cell) * cell, 3), TUNING[note.string] + note.fret)
+        (round(grid.time_for_cell(note.cell), 3), TUNING[note.string] + note.fret)
         for note in notes
     )
     assert played == expected
@@ -42,8 +42,8 @@ def test_playback_is_quantized_on_the_grid(tmp_path: Path):
     source = _source_midi(tmp_path)
     playback = write_playback_midi(source, tmp_path / "lecture.mid")
     result = pretty_midi.PrettyMIDI(str(playback))
-    _, cell = extract_notes(source)
+    _, grid = extract_notes(source)
     for note in result.instruments[0].notes:
-        position = note.start / cell
+        position = note.start / grid.cell_duration
         assert abs(position - round(position)) < 1e-6
     assert result.instruments[0].program == 24

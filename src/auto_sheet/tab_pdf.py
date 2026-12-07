@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .grid import Grid
 from .tab import TUNING, TabNote, build_cells, extract_notes, tuning_names
 
 CELLS_PER_SYSTEM = 32  # deux mesures 4/4 en doubles croches
@@ -15,7 +16,7 @@ def tab_to_pdf(
     out_path: Path,
     title: str = "tablature",
     *,
-    tablature: tuple[list[TabNote], float] | None = None,
+    tablature: tuple[list[TabNote], Grid] | None = None,
     tuning: list[int] = TUNING,
 ) -> Path:
     """Dessine la tablature du MIDI dans un PDF A4 portrait."""
@@ -28,10 +29,10 @@ def tab_to_pdf(
             "pip install 'auto_sheet[render]'"
         ) from exc
 
-    notes, cell_duration = (
+    notes, _grid = (
         tablature if tablature is not None else extract_notes(midi_path, tuning=tuning)
     )
-    cells = build_cells(notes, cell_duration)
+    cells = build_cells(notes)
     max_cell = max(cells) if cells else 0
 
     page_w, page_h = A4

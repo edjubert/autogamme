@@ -2,7 +2,8 @@
 
 Contrairement à transcription.mid (sortie brute du modèle audio), ce fichier
 reproduit exactement la tablature affichée : chaque note est replacée sur la
-grille de cases, et sa hauteur vaut hauteur de corde à vide + frette.
+grille (celle des beats détectés), et sa hauteur vaut hauteur de corde à vide
+plus frette.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pretty_midi
 
+from .grid import Grid
 from .tab import TUNING, extract_notes
 
 GUITAR_PROGRAM = 24  # guitare classique (nylon), programme General MIDI
@@ -18,17 +20,19 @@ VELOCITY = 80
 
 
 def write_playback_midi(
-    midi_path: Path, out_path: Path, tuning: list[int] = TUNING
+    midi_path: Path,
+    out_path: Path,
+    tuning: list[int] = TUNING,
+    grid: Grid | None = None,
 ) -> Path:
     """Écrit un MIDI de lecture fidèle à la tablature, à partir d'un MIDI source."""
-    notes, cell_duration = extract_notes(midi_path, tuning=tuning)
-    bpm = 60.0 / (cell_duration * 4)
-    playback = pretty_midi.PrettyMIDI(initial_tempo=bpm)
+    notes, grid = extract_notes(midi_path, tuning=tuning, grid=grid)
+    playback = pretty_midi.PrettyMIDI(initial_tempo=grid.tempo_bpm())
     guitar = pretty_midi.Instrument(program=GUITAR_PROGRAM, name="guitare")
     for note in notes:
         pitch = tuning[note.string] + note.fret
-        start = round(note.start / cell_duration) * cell_duration
-        end = max(note.end, start + cell_duration * 0.6)
+        start, cell_end = grid.cell_span(note.cell)
+        end = max(note.end, start + (cell_end - start) * 0.6)
         guitar.notes.append(
             pretty_midi.Note(velocity=VELOCITY, pitch=pitch, start=start, end=end)
         )

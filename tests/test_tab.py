@@ -56,11 +56,11 @@ def test_render_tab_from_synthetic_midi(tmp_path: Path):
     midi_path = tmp_path / "test.mid"
     midi.write(str(midi_path))
 
-    notes, cell = extract_notes(midi_path)
+    notes, grid = extract_notes(midi_path)
     assert [(n.pitch, n.string, n.fret) for n in notes] == [(64, 5, 0), (60, 4, 1)]
-    assert cell == 0.25  # moins de 4 attaques : valeur par défaut
+    assert grid.uniform and grid.cell_duration == 0.25  # moins de 4 attaques
 
-    text = render_tab(notes, cell)
+    text = render_tab(notes, grid=grid)
     assert text.splitlines()[1].startswith("e|")
     assert "0" in text.splitlines()[1]  # mi aigu à vide en premier
 
@@ -78,16 +78,16 @@ def test_chord_uses_distinct_strings_without_inventing_a_tempo(tmp_path: Path):
     midi_path = tmp_path / "accord.mid"
     midi.write(str(midi_path))
 
-    notes, cell = extract_notes(midi_path)
+    notes, grid = extract_notes(midi_path)
     assert [(note.pitch, note.string, note.fret) for note in notes] == [
-        (64, 2, 14), (65, 3, 10), (67, 4, 8), (71, 5, 7),
+        (71, 5, 7), (67, 4, 8), (65, 3, 10), (64, 2, 14),
     ]
-    assert cell == 0.25
+    assert grid.uniform and grid.cell_duration == 0.25
 
 
 def test_long_tab_repeats_the_six_strings_at_each_line_break():
-    notes = [TabNote(CELLS_PER_LINE * 0.25, 52, 0, 12)]
-    lines = render_tab(notes, 0.25).splitlines()
+    notes = [TabNote(0.0, 52, 0, 12, cell=CELLS_PER_LINE)]
+    lines = render_tab(notes).splitlines()
     assert [line[:2] for line in lines[1:7]] == ["e|", "B|", "G|", "D|", "A|", "E|"]
     assert lines[7] == ""
     assert lines[8:14] == ["e|---", "B|---", "G|---", "D|---", "A|---", "E|12-"]

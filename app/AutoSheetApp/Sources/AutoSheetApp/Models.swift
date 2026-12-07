@@ -57,6 +57,8 @@ struct Manifest: Codable {
     var cellMs: Double
     var noteCount: Int
     var bpm: Double?
+    /// Carte de tempo locale (instants des beats, en secondes).
+    var beats: [Double]?
     /// Hauteurs MIDI des 6 cordes utilisées pour la génération (grave -> aigu).
     var tuning: [Int]?
 }
