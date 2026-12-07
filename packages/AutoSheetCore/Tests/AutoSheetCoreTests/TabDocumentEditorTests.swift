@@ -1,5 +1,5 @@
 import XCTest
-import TabEditing
+import AutoSheetCore
 
 final class TabDocumentEditorTests: XCTestCase {
     private let tuning = [40, 45, 50, 55, 59, 64]
