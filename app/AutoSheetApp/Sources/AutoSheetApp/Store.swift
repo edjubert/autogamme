@@ -65,7 +65,9 @@ final class Store: ObservableObject {
                     }
                 }
                 let parent = dir.deletingLastPathComponent()
-                guard parent.path != dir.path, !parent.path.isEmpty else { break }
+                // deletingLastPathComponent() sur "/" renvoie "/.." : on compare
+                // les longueurs pour garantir la terminaison.
+                guard parent.path.count < dir.path.count else { break }
                 dir = parent
             }
         }
