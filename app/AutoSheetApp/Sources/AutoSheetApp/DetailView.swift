@@ -19,6 +19,8 @@ struct DetailView: View {
         let svg: URL?
         let pdf: PDFDocument?
         let tablature: Tablature?
+        /// Document de tablature éditable (tablature.json), source du manche.
+        let document: TabDocument?
     }
 
     @State private var mode: DisplayMode = .both
@@ -38,6 +40,7 @@ struct DetailView: View {
             files.svg ?? "",
             files.tabPdf ?? "",
             files.playback ?? "",
+            files.tabJson ?? "",
         ].joined(separator: "|")
     }
 
@@ -176,7 +179,7 @@ struct DetailView: View {
                     tabView(assets)
                 }
             case .neck:
-                placeholder("Le manche de guitare arrive plus tard.")
+                neckView(assets)
             }
         } else {
             ProgressView()
@@ -205,6 +208,14 @@ struct DetailView: View {
     }
 
     private func cursorCell(in tablature: Tablature?) -> Int? {
+        guard let cell = playbackCell else { return nil }
+        if let tablature, cell >= tablature.cellCount { return nil }
+        return cell
+    }
+
+    /// Case de tablature correspondant à la position du lecteur, sans borne :
+    /// le manche n'a pas de longueur écrite à respecter.
+    private var playbackCell: Int? {
         let cellMs = generation.manifest.cellMs
         guard player.duration > 0, generation.manifest.noteCount > 0, cellMs > 0,
               let cell = TabGrid.cell(
@@ -213,8 +224,28 @@ struct DetailView: View {
                 cellMs: cellMs
               ),
               cell >= 0 else { return nil }
-        if let tablature, cell >= tablature.cellCount { return nil }
         return cell
+    }
+
+    @ViewBuilder
+    private func neckView(_ assets: DisplayAssets) -> some View {
+        if let document = assets.document {
+            NeckView(
+                document: document,
+                tuning: tuning(for: document),
+                cursorCell: playbackCell
+            )
+        } else {
+            placeholder("Tablature.json absent : le manche n’a pas de notes à afficher.")
+        }
+    }
+
+    /// Accordage du manche : celui du document, qui indexe les frettes, sinon
+    /// celui du manifeste, sinon celui de la génération.
+    private func tuning(for document: TabDocument) -> [Int] {
+        if document.tuning.count >= 2 { return document.tuning }
+        if let tuning = generation.manifest.tuning, tuning.count >= 2 { return tuning }
+        return store.tuning(id: generation.tuningId).stringPitches
     }
 
     private func loadAssets() {
@@ -230,7 +261,13 @@ struct DetailView: View {
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             tablature = Tablature(text: text)
         }
-        assets = DisplayAssets(generationID: generation.id, svg: existingFile(files.svg), pdf: pdf, tablature: tablature)
+        assets = DisplayAssets(
+            generationID: generation.id,
+            svg: existingFile(files.svg),
+            pdf: pdf,
+            tablature: tablature,
+            document: store.tabDocument(for: generation)
+        )
         player.load(
             audioURL: existingFile(files.audio),
             midiURL: existingFile(files.playback) ?? existingFile(files.midi)
