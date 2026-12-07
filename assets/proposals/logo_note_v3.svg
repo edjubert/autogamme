@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">auto_sheet — note-guitare</title>
+  <g fill="none" stroke="#0F172A" stroke-linecap="round" stroke-linejoin="round">
+    <!-- contour de caisse : éclisse gauche, échancrure, bas de caisse -->
+    <path d="M132 74 C104 72 84 92 86 114 C88 130 108 136 104 150 C100 164 78 172 80 196 C82 220 108 234 134 228" stroke-width="9"/>
+    <!-- hampe / manche -->
+    <path d="M150 184 V62" stroke-width="13"/>
+    <!-- drapeau / tête, trait ouvert qui ondule -->
+    <path d="M150 62 C168 44 192 42 199 52 C205 61 195 68 184 71 C176 73 170 77 173 82" stroke-width="11"/>
+  </g>
+  <!-- tête de note / rosace -->
+  <ellipse cx="143" cy="190" rx="19" ry="14" fill="#0F172A" transform="rotate(-20 143 190)"/>
+</svg>

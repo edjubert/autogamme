@@ -1,12 +1,20 @@
 # Logo
 
-- `logo.svg`: horizontal version (icon + `auto_sheet` wordmark).
-- `logo_icon.svg`: square 512x512 icon only, readable as a 32x32 favicon.
+Direction retenue : une note dont la hampe est le manche et dont le contour
+de caisse de guitare classique se dessine à gauche, d'après un croquis de
+l'auteur du projet.
 
-## Proposals (`proposals/`)
+- `logo.svg`: version horizontale (icône + wordmark `auto_sheet`, underscore ambre).
+- `logo_icon.svg`: icône seule, 512×512, fond transparent, lisible en favicon.
 
-1. **v1** (selected): six tablature lines broken by fret 5, with an amber note head. Monospace wordmark.
-2. **v2**: quarter note whose stem is a text cursor (I-beam), on an amber underscore.
-3. **v3**: a curly brace opening onto a five-line staff with a note. Sans-serif wordmark.
+## Propositions (`proposals/`)
 
-Palette: blue `#3B82F6`, slate `#64748B`, amber `#F59E0B`. Transparent background, no embedded fonts.
+- `logo_note_v1.svg` à `logo_note_v3.svg` : recherches sur la note-guitare,
+  v3 retenue (drapeau ouvert, caisse esquissée).
+- `logo_note_horizontal.svg` : lockup horizontal retenu.
+- `logo_v1.svg` : ancienne piste (lignes de tablature et frette 5).
+- `logo_v2.svg` : ancienne piste (note dont la hampe est un curseur de texte).
+- `logo_v3.svg` : ancienne piste (accolade ouverte sur une portée).
+- `logo_g1.svg` à `logo_g3.svg` : explorations guitare-note antérieures.
+
+Palette : encre `#0F172A`, ardoise `#64748B`, ambre `#F59E0B`.
