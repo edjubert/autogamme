@@ -14,6 +14,7 @@ auto-sheet-audio = { path = "../audio" }
 auto-sheet-transcribe = { path = "../transcribe" }
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
+guitarpro = "0.6.1"
 midly = "0.5"
 time = { version = "0.3", features = ["formatting"] }
 serde.workspace = true

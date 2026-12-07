@@ -23,3 +23,7 @@ Générés avec le moteur Python du dépôt ; ne pas les modifier à la main.
   réduite au strict nécessaire (titre, durée, 3 chapitres). Le troisième
   chapitre n'a pas de `end_time` : sa borne haute vient de la durée de la vidéo.
   Écrit à la main, pas issu du moteur Python.
+- `gp5_six_notes.gp5` : import Guitar Pro 5. Accordage standard, 100 BPM, 4/4,
+  deux mesures, six noires (cordes 6 à 1, frettes 3 5 5 4 3 3). Écrit par
+  `generer_gp5_six_notes.py` avec PyGuitarPro, donc pas par le crate `guitarpro`
+  qui le relit dans les tests du CLI.

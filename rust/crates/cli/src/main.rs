@@ -1,6 +1,7 @@
 //! CLI auto_sheet : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
 
 mod chapters;
+mod gp;
 mod thumbnails;
 
 use std::collections::BTreeMap;
@@ -86,6 +87,9 @@ struct Cli {
     /// Autorise le téléchargement de la vidéo entière si la section échoue
     #[arg(long)]
     allow_full_download: bool,
+    /// Génère depuis un fichier Guitar Pro 3/4/5, sans audio ni transcription
+    #[arg(long, value_name = "FICHIER.gp3|gp4|gp5")]
+    import_gp: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -103,6 +107,9 @@ fn main() -> Result<()> {
     };
     if cli.detect_harmonics {
         eprintln!("--detect-harmonics : détection non portée en Rust, option ignorée.");
+    }
+    if let Some(path) = cli.import_gp.as_deref() {
+        return import_gp(path, &cli.out, cli.title.as_deref());
     }
     if let Some(directory) = cli.bundle.as_deref() {
         let out = cli
@@ -142,6 +149,23 @@ fn main() -> Result<()> {
 
 /// Refuse les combinaisons d'options qui n'ont pas de sens.
 fn validate_args(cli: &Cli) -> Result<()> {
+    if cli.import_gp.is_some() {
+        if cli.source.is_some() {
+            bail!("--import-gp remplace la source, ne donnez pas d'URL ni de fichier audio");
+        }
+        if cli.chapters || cli.chapter.is_some() {
+            bail!("--import-gp ne s'applique ni à --chapters ni à --chapter");
+        }
+        if cli.rerender.is_some() || cli.render_tab.is_some() {
+            bail!("--import-gp ne s'applique ni à --rerender ni à --render-tab");
+        }
+        if cli.bundle.is_some() {
+            bail!("--import-gp ne s'applique pas à --bundle");
+        }
+        if cli.tuning.is_some() {
+            bail!("--import-gp reprend l'accordage du fichier, --tuning ne s'applique pas");
+        }
+    }
     if cli.chapters && cli.chapter.is_some() {
         bail!("--chapters et --chapter sont incompatibles");
     }
@@ -345,6 +369,81 @@ fn generate(
         Ok((staging, manifest)) => {
             publish(out_dir, &staging)?;
             println!("Terminé. Fichiers produits dans {} :", out_dir.display());
+            for name in manifest_names(&manifest) {
+                println!("  - {}", out_dir.join(name).display());
+            }
+            Ok(())
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            Err(error)
+        }
+    }
+}
+
+/// Génère une sortie complète depuis un fichier Guitar Pro, sans audio.
+///
+/// Aucune transcription n'a lieu : `transcription.mid` est écrit à partir des
+/// notes importées, avec les mêmes hauteurs et les mêmes temps que
+/// `lecture.mid`. Le fichier reste donc présent pour le manifeste et pour l'app
+/// macOS, qui attendent un `files.midi` valide.
+fn import_gp(source: &Path, out_dir: &Path, title_override: Option<&str>) -> Result<()> {
+    let imported = gp::read_file(source)?;
+    let title = match title_override {
+        Some(value) => value.to_string(),
+        None if !imported.title.is_empty() => imported.title.clone(),
+        None => source
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_string())
+            .unwrap_or_else(|| source.display().to_string()),
+    };
+    let bpm = imported.bpm;
+    let beats_per_bar = imported.beats_per_bar;
+    let midi_notes: Vec<MidiNote> = imported
+        .notes
+        .iter()
+        .map(|note| MidiNote {
+            start: note.start,
+            end: note.end,
+            pitch: note.pitch,
+        })
+        .collect();
+    let staging = staging_dir(out_dir)?;
+    let result = (|| -> Result<Manifest> {
+        let files = render_outputs(
+            &staging,
+            None,
+            &imported.notes,
+            &midi_notes,
+            &imported.grid,
+            &imported.tuning,
+            &title,
+            bpm,
+            beats_per_bar,
+        )?;
+        let manifest = Manifest {
+            source: source.to_string_lossy().to_string(),
+            title: title.clone(),
+            created_at: now_rfc3339(),
+            files,
+            cell_ms: round1(60000.0 / (bpm * 4.0)),
+            note_count: imported.notes.len(),
+            bpm: Some(round1(bpm)),
+            tuning: Some(imported.tuning.to_vec()),
+            beats: imported.grid.beats.clone(),
+            beats_per_bar: Some(beats_per_bar),
+            harmonic_count: Some(imported.notes.iter().filter(|note| note.harmonic).count()),
+        };
+        write_manifest(&staging, &manifest, None)?;
+        Ok(manifest)
+    })();
+    match result {
+        Ok(manifest) => {
+            publish(out_dir, &staging)?;
+            println!(
+                "Import Guitar Pro terminé. Fichiers produits dans {} :",
+                out_dir.display()
+            );
             for name in manifest_names(&manifest) {
                 println!("  - {}", out_dir.join(name).display());
             }
@@ -1177,6 +1276,122 @@ mod tests {
     #[test]
     fn duration_check_rejects_a_non_audio_file() {
         assert!(!duration_matches(Path::new("Cargo.toml"), 5.0));
+    }
+
+    fn gp5_fixture() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/gp5_six_notes.gp5")
+    }
+
+    #[test]
+    fn import_gp_writes_every_file_and_the_manifest() {
+        let directory = tempfile::tempdir().unwrap();
+        let out = directory.path().join("sortie");
+        let fixture = gp5_fixture();
+        import_gp(&fixture, &out, Some("Titre importé")).unwrap();
+
+        for name in [
+            "tablature.json",
+            "lecture.mid",
+            "partition.musicxml",
+            "tablature.musicxml",
+            "tablature.tab",
+            "tablature.pdf",
+            "transcription.mid",
+            "manifest.json",
+        ] {
+            assert!(out.join(name).is_file(), "{name} manquant");
+        }
+
+        let manifest: Value =
+            serde_json::from_slice(&std::fs::read(out.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["title"], "Titre importé");
+        assert_eq!(manifest["source"], fixture.to_string_lossy().as_ref());
+        assert_eq!(manifest["noteCount"], 6);
+        assert_eq!(manifest["bpm"], 100.0);
+        assert_eq!(manifest["beatsPerBar"], 4);
+        assert_eq!(manifest["cellMs"], 150.0);
+        assert_eq!(
+            manifest["tuning"],
+            serde_json::json!([40, 45, 50, 55, 59, 64])
+        );
+        assert_eq!(manifest["harmonicCount"], 0);
+        assert!(manifest["files"]["audio"].is_null());
+        assert_eq!(manifest["files"]["midi"], "transcription.mid");
+        assert_eq!(manifest["files"]["playback"], "lecture.mid");
+
+        let document: TabDocument =
+            serde_json::from_slice(&std::fs::read(out.join("tablature.json")).unwrap()).unwrap();
+        assert_eq!(document.cell_ms, Some(150.0));
+        assert_eq!(document.beats_per_bar, Some(4));
+        let cells: Vec<(i64, usize, i32)> = document
+            .notes
+            .iter()
+            .map(|note| (note.cell, note.string, note.fret))
+            .collect();
+        assert_eq!(
+            cells,
+            vec![
+                (0, 0, 3),
+                (4, 1, 5),
+                (8, 2, 5),
+                (12, 3, 4),
+                (16, 4, 3),
+                (20, 5, 3)
+            ]
+        );
+
+        // Le MIDI de transcription porte les mêmes hauteurs que la tablature.
+        let midi_notes = auto_sheet_model::read_midi(&out.join("transcription.mid")).unwrap();
+        let pitches: Vec<i32> = midi_notes.iter().map(|note| note.pitch).collect();
+        assert_eq!(pitches, vec![43, 50, 55, 59, 62, 67]);
+    }
+
+    #[test]
+    fn import_gp_keeps_the_file_title_without_override() {
+        let directory = tempfile::tempdir().unwrap();
+        let out = directory.path().join("sortie");
+        import_gp(&gp5_fixture(), &out, None).unwrap();
+        let manifest: Value =
+            serde_json::from_slice(&std::fs::read(out.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["title"], "Fixture GP5 six notes");
+    }
+
+    #[test]
+    fn import_gp_rejects_a_gpx_file_before_writing_anything() {
+        let directory = tempfile::tempdir().unwrap();
+        let out = directory.path().join("sortie");
+        let gpx = directory.path().join("morceau.gpx");
+        std::fs::write(&gpx, b"archive Guitar Pro 6").unwrap();
+        let error = import_gp(&gpx, &out, None).unwrap_err().to_string();
+        assert!(error.contains("alphaTab"), "{error}");
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn import_gp_takes_the_flag_and_refuses_a_source() {
+        let parsed = cli(&[
+            "auto-sheet",
+            "--import-gp",
+            "morceau.gp5",
+            "--out",
+            "sortie",
+        ]);
+        assert_eq!(parsed.import_gp.as_deref(), Some(Path::new("morceau.gp5")));
+        assert!(validate_args(&parsed).is_ok());
+
+        let with_source = cli(&["auto-sheet", "morceau.wav", "--import-gp", "morceau.gp5"]);
+        let error = validate_args(&with_source).unwrap_err().to_string();
+        assert!(error.contains("remplace la source"), "{error}");
+
+        let with_tuning = cli(&[
+            "auto-sheet",
+            "--import-gp",
+            "morceau.gp5",
+            "--tuning",
+            "D2,A2,D3,A3,D4,F4",
+        ]);
+        let error = validate_args(&with_tuning).unwrap_err().to_string();
+        assert!(error.contains("--tuning"), "{error}");
     }
 }
 
