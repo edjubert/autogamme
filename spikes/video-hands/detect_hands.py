@@ -1,7 +1,8 @@
 """Détection des mains et projection de la main gauche sur l'axe des frettes.
 
     .venv/bin/python detect_hands.py --calibration calibration.json \
-        --frames frames --out out/observations.json [--drift-compensate] [--overlay-dir out/qc]
+        --frames frames --out out/observations.json \
+        [--drift-mode segment|frame|off] [--drift-model affine|homography] [--overlay-dir out/qc]
 
 Sortie : un JSON d'observations (temps, position estimée le long du manche,
 confiance) plus un résumé chiffré sur stdout. Aucune transcription, uniquement
@@ -31,6 +32,7 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
 import neck
+import registration
 
 # Indices MediaPipe des bouts de doigts et du centre de paume.
 INDEX_TIP = 8
@@ -147,40 +149,6 @@ def choose_fretting_hand(hands: list[HandEstimate]) -> HandEstimate | None:
     return max(candidates, key=lambda hand: (hand.on_neck, -abs(hand.v - 0.5)))
 
 
-class DriftEstimator:
-    """Recale le quadrilatère du manche sur la frame de référence (dérive caméra)."""
-
-    def __init__(self, reference_path: str, quad: dict):
-        self.quad = quad
-        reference = cv2.imread(reference_path, cv2.IMREAD_GRAYSCALE)
-        if reference is None:
-            raise SystemExit(f"frame de référence illisible: {reference_path}")
-        self.reference = reference
-        self.orb = cv2.ORB_create(nfeatures=3000)
-        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-        self.keypoints, self.descriptors = self.orb.detectAndCompute(reference, None)
-
-    def quad_for(self, frame_gray: np.ndarray) -> tuple[dict, float, int]:
-        """Quadrilatère recalé, déplacement médian en px, nombre d'inliers."""
-        keypoints, descriptors = self.orb.detectAndCompute(frame_gray, None)
-        if descriptors is None or self.descriptors is None:
-            return self.quad, 0.0, 0
-        matches = self.matcher.match(self.descriptors, descriptors)
-        if len(matches) < 8:
-            return self.quad, 0.0, len(matches)
-        src = np.float32([self.keypoints[m.queryIdx].pt for m in matches]).reshape(-1, 1, 2)
-        dst = np.float32([keypoints[m.trainIdx].pt for m in matches]).reshape(-1, 1, 2)
-        matrix, inliers = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=3.0)
-        if matrix is None or inliers is None:
-            return self.quad, 0.0, 0
-        n_inliers = int(inliers.sum())
-        quad_ref = np.float32([self.quad[k] for k in neck.QUAD_KEYS]).reshape(-1, 1, 2)
-        quad_moved = cv2.transform(quad_ref, matrix).reshape(-1, 2)
-        shift = float(np.median(np.linalg.norm(quad_moved - quad_ref.reshape(-1, 2), axis=1)))
-        moved = {k: tuple(float(v) for v in quad_moved[i]) for i, k in enumerate(neck.QUAD_KEYS)}
-        return moved, shift, n_inliers
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--calibration", default="calibration.json")
@@ -189,7 +157,9 @@ def main() -> None:
     parser.add_argument("--model", default="models/hand_landmarker.task")
     parser.add_argument("--out", default="out/observations.json")
     parser.add_argument("--mode", choices=("video", "image"), default="video")
-    parser.add_argument("--drift-compensate", action="store_true")
+    parser.add_argument("--drift-mode", choices=("off", "frame", "segment"), default="frame")
+    parser.add_argument("--drift-model", choices=("affine", "homography"), default="homography")
+    parser.add_argument("--segment-seconds", type=float, default=10.0)
     parser.add_argument("--overlay-dir", help="écrit des frames annotées pour contrôle visuel")
     parser.add_argument("--overlay-every", type=int, default=30)
     parser.add_argument("--start", type=float, default=0.0, help="temps de début (s)")
@@ -199,7 +169,6 @@ def main() -> None:
 
     calibration = neck.load_calibration(args.calibration)
     static_neck = neck.NeckFrame.from_calibration(calibration)
-    drift = DriftEstimator(calibration["reference_frame"], static_neck.quad) if args.drift_compensate else None
 
     frames_dir = Path(args.frames)
     timestamps_path = Path(args.timestamps) if args.timestamps else frames_dir / "timestamps.txt"
@@ -209,6 +178,16 @@ def main() -> None:
         raise SystemExit(f"aucune frame dans {frames_dir}")
     if len(frame_paths) != len(timestamps):
         raise SystemExit(f"{len(frame_paths)} frames pour {len(timestamps)} horodatages")
+
+    drift = registration.DriftCompensator(
+        calibration["reference_frame"],
+        static_neck.quad,
+        mode=args.drift_mode,
+        segment_seconds=args.segment_seconds,
+        model=args.drift_model,
+    )
+    gray_cache: dict[int, np.ndarray] = {}
+    drift.prepare([str(path) for path in frame_paths], timestamps)
 
     landmarker = build_landmarker(args.model, args.mode, detection_confidence=args.detection_confidence)
     if args.overlay_dir:
@@ -230,13 +209,11 @@ def main() -> None:
         height, width = frame.shape[:2]
         n_frames += 1
 
-        neck_frame = static_neck
-        shift_px = 0.0
-        n_inliers = 0
-        if drift is not None:
-            moved_quad, shift_px, n_inliers = drift.quad_for(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
-            neck_frame = neck.NeckFrame(quad=moved_quad, abc=static_neck.abc)
-            drift_shifts.append(shift_px)
+        registered = drift.register(index - 1, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), gray_cache)
+        neck_frame = neck.NeckFrame(quad=registered.quad, abc=static_neck.abc)
+        shift_px = registered.shift_px
+        n_inliers = registered.inliers
+        drift_shifts.append(shift_px)
 
         result = detect(landmarker, frame, args.mode, int(round(timestamp * 1000)))
         hands: list[HandEstimate] = []
@@ -284,9 +261,10 @@ def main() -> None:
                 "inside_neck": chosen.inside,
             }
             observation["confidence"] = round(confidence, 4)
-        if drift is not None:
-            observation["drift_px"] = round(shift_px, 2)
-            observation["drift_inliers"] = n_inliers
+        observation["drift_px"] = round(shift_px, 2)
+        observation["drift_inliers"] = n_inliers
+        if registered.fallback:
+            observation["drift_fallback"] = True
         observations.append(observation)
 
         if args.overlay_dir and (index - 1) % args.overlay_every == 0 and chosen is not None:
@@ -302,12 +280,21 @@ def main() -> None:
             "frame_size": calibration.get("reference_size"),
             "sampling_fps": round(1.0 / float(np.median(np.diff(timestamps))) if len(timestamps) > 1 else 0.0, 3),
             "calibration": args.calibration,
-            "drift_compensation": bool(args.drift_compensate),
+            "drift_mode": args.drift_mode,
+            "drift_model": args.drift_model,
+            "segment_seconds": args.segment_seconds if args.drift_mode == "segment" else None,
             "hand_model": "mediapipe HandLandmarker (hand_landmarker.task, float16)",
         },
         "summary": summary,
         "observations": observations,
-        "windows": windowed_constraints(observations, window_s=1.0),
+        "window_method": {
+            "description": "fenêtres de position stable, fusion gloutonne après filtre médian sur 3 frames",
+            "tolerance_fret": 0.75,
+            "max_gap_s": 1.0,
+            "min_duration_s": 0.5,
+            "merge_within_fret": 1.0,
+        },
+        "windows": stable_positions(observations),
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -374,38 +361,81 @@ def build_summary(observations, n_frames, n_hand_any, n_hand_two, n_selected, dr
     return summary
 
 
-def windowed_constraints(observations, window_s: float = 1.0) -> list[dict]:
-    """Agrège les observations par fenêtre : support, médiane, dispersion.
+def stable_positions(
+    observations,
+    tolerance_fret: float = 0.75,
+    max_gap_s: float = 1.0,
+    min_duration_s: float = 0.5,
+    merge_within_fret: float = 1.0,
+) -> list[dict]:
+    """Fusionne les observations proches en fenêtres de position stable.
 
-    C'est la forme directement exploitable par l'optimiseur : une position de main
-    (frette de référence) par fenêtre, avec un support et une dispersion qui
-    donnent le poids de la contrainte. Une seconde suffit à couvrir plusieurs
-    attaques ; l'intégration réelle alignera ces observations sur la grille des
-    cellules de la transcription plutôt que sur des fenêtres fixes.
+    Découpage glouton : on ferme une fenêtre dès que l'observation s'écarte de plus
+    de `tolerance_fret` de la médiane courante, ou après un trou de `max_gap_s`.
+    Un filtre médian sur 3 observations est appliqué avant, pour qu'une frame
+    aberrante ne coupe pas une position tenue.
+
+    Les fenêtres plus courtes que `min_duration_s` sont absorbées par la voisine la
+    plus proche en position quand l'écart reste sous `merge_within_fret`, sinon
+    elles sont écartées : mieux vaut ne rien dire qu'annoncer une position vue sur
+    une seule frame.
     """
-    rows = [(o["time_s"], o["position"]["fret"], o.get("confidence", 0.0)) for o in observations if "position" in o]
+    rows = sorted(
+        (o["time_s"], o["position"]["fret"], o.get("confidence", 0.0))
+        for o in observations
+        if "position" in o
+    )
     if not rows:
         return []
-    windows: list[dict] = []
-    start = rows[0][0]
-    bucket: list[tuple[float, float, float]] = []
-    for time_s, fret, confidence in rows + [(1e9, 0.0, 0.0)]:
-        if time_s - start >= window_s and bucket:
-            frets = np.array([r[1] for r in bucket])
-            windows.append(
-                {
-                    "start_s": round(start, 3),
-                    "end_s": round(bucket[-1][0], 3),
-                    "support": len(bucket),
-                    "fret_median": round(float(np.median(frets)), 3),
-                    "fret_mad": round(float(np.median(np.abs(frets - np.median(frets)))), 3),
-                    "confidence_mean": round(float(np.mean([r[2] for r in bucket])), 3),
-                }
-            )
-            start = time_s
-            bucket = []
-        bucket.append((time_s, fret, confidence))
-    return windows
+    times = np.array([r[0] for r in rows])
+    frets = np.array([r[1] for r in rows])
+    confidences = np.array([r[2] for r in rows])
+    smoothed = np.array(
+        [np.median(frets[max(0, i - 1) : i + 2]) for i in range(len(frets))]
+    )
+
+    groups: list[list[int]] = []
+    current: list[int] = []
+    for index in range(len(times)):
+        if current:
+            gap = times[index] - times[current[-1]]
+            drift = abs(smoothed[index] - np.median(smoothed[current]))
+            if gap > max_gap_s or drift > tolerance_fret:
+                groups.append(current)
+                current = []
+        current.append(index)
+    if current:
+        groups.append(current)
+
+    def summarise(indices: list[int]) -> dict:
+        values = frets[indices]
+        return {
+            "start_s": round(float(times[indices[0]]), 3),
+            "end_s": round(float(times[indices[-1]]), 3),
+            "duration_s": round(float(times[indices[-1]] - times[indices[0]]), 3),
+            "support": len(indices),
+            "fret_median": round(float(np.median(values)), 3),
+            "fret_mad": round(float(np.median(np.abs(values - np.median(values)))), 3),
+            "fret_p10": round(float(np.percentile(values, 10)), 3),
+            "fret_p90": round(float(np.percentile(values, 90)), 3),
+            "confidence_mean": round(float(np.mean(confidences[indices])), 3),
+        }
+
+    windows = [summarise(group) for group in groups]
+
+    # absorption des fenêtres trop courtes
+    result: list[dict] = []
+    for window, group in zip(windows, groups):
+        if window["duration_s"] >= min_duration_s or not result:
+            result.append({"window": window, "indices": list(group)})
+            continue
+        previous = result[-1]
+        if abs(window["fret_median"] - previous["window"]["fret_median"]) <= merge_within_fret:
+            previous["indices"].extend(group)
+            previous["window"] = summarise(previous["indices"])
+        else:
+            pass  # fenêtre trop courte et trop loin : écartée
+    return [entry["window"] for entry in result]
 
 
 if __name__ == "__main__":
