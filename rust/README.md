@@ -34,6 +34,7 @@ cargo install --path crates/cli
 ./target/release/auto-sheet-cli morceau.wav --out sortie --tuning D2,A2,D3,A3,D4,F4
 ./target/release/auto-sheet-cli --rerender sortie --tuning E2,A2,D3,G3,B3,E4
 ./target/release/auto-sheet-cli --render-tab sortie
+./target/release/auto-sheet-cli --no-fingering morceau.wav --out sortie   # doigté glouton historique
 ```
 
 Prérequis : `yt-dlp` et `ffmpeg` pour les URL, `verovio` (Homebrew) pour

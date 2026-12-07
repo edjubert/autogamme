@@ -50,13 +50,14 @@ struct Cli {
     /// Marque les notes au spectre quasi harmonique (non porté en Rust)
     #[arg(long)]
     detect_harmonics: bool,
-    /// Optimise le doigté (positions de main) au lieu de la frette la plus basse
+    /// Désactive l'optimisation du doigté (frette la plus basse, historique)
     #[arg(long)]
-    fingering: bool,
+    no_fingering: bool,
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    let fingering = !cli.no_fingering;
     let tuning = match cli.tuning.as_deref() {
         Some(value) => Some(parse_tuning(value)?),
         None => None,
@@ -68,12 +69,12 @@ fn main() -> Result<()> {
         return render_tab(directory);
     }
     if let Some(directory) = cli.rerender.as_deref() {
-        return rerender(directory, tuning, cli.fingering);
+        return rerender(directory, tuning, fingering);
     }
     let source = cli
         .source
         .context("source requise (URL ou fichier audio)")?;
-    generate(&source, &cli.out, tuning, cli.title.as_deref(), cli.fingering)
+    generate(&source, &cli.out, tuning, cli.title.as_deref(), fingering)
 }
 
 /// Parse un accordage « D2,A2,D3,A3,D4,F4 » (notes ou hauteurs MIDI).
