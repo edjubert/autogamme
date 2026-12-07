@@ -60,10 +60,14 @@ def fret_to_u(fret: float) -> float:
     return 2.0 * (1.0 - 2.0 ** (-fret / 12.0))
 
 
-def u_to_fret(u: float) -> float:
-    """Inverse de `fret_to_u`, en frette décimale. u doit rester < 2."""
-    u = min(u, 2.0 - 1e-6)
-    return -12.0 * math.log2(1.0 - u / 2.0)
+def u_to_fret(u):
+    """Inverse de `fret_to_u`, en frette décimale. u doit rester < 2.
+
+    Accepte un scalaire ou un tableau.
+    """
+    values = np.clip(np.asarray(u, dtype=np.float64), 0.0, 2.0 - 1e-6)
+    frets = -12.0 * np.log2(1.0 - values / 2.0)
+    return float(frets) if frets.ndim == 0 else frets
 
 
 def homography_from_quad(quad: dict) -> np.ndarray:
@@ -110,9 +114,8 @@ class NeckFrame:
         u_real = strip_to_real(uv[:, 0], self.abc)
         return u_real, uv[:, 1]
 
-    def fret(self, u_real) -> np.ndarray:
-        u = np.clip(np.asarray(u_real, dtype=np.float64), 0.0, 2.0 - 1e-6)
-        return -12.0 * np.log2(1.0 - u / 2.0)
+    def fret(self, u_real):
+        return u_to_fret(u_real)
 
     def to_dict(self) -> dict:
         return {"quad": {k: list(p) for k, p in self.quad.items()}, "projectivity_abc": list(self.abc)}

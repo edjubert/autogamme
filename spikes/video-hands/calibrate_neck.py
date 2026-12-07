@@ -1,18 +1,22 @@
-"""Calibration du manche : quadrilatère grossier -> repère fretté.
+"""Calibration du manche v2 : sillet et frette 12 comme ancres, points de contrôle.
 
-    .venv/bin/python calibrate_neck.py --frame preview/sample-60.png \
-        --coarse coarse_quad.json --out calibration.json --overlay preview/calib-60.png
+    .venv/bin/python calibrate_neck.py --frame frames/frame-000358.jpg --timestamp 119.0 \
+        --coarse coarse_quad.json --anchors anchors.json \
+        --out calibration.json --overlay preview/calib-overlay.png
 
-Entrée : une frame et un quadrilatère grossier tracé à la main (sillet + une
-ligne lointaine sur le manche). Sortie : `calibration.json`, qui contient le
-quadrilatère et la projectivité 1D ajustée sur les frettes détectées, plus une
-image de contrôle avec les frettes prédites superposées.
+Deux différences avec la v1 :
 
-Le quadrilatère grossier n'a pas besoin d'être juste : il sert seulement à
-redresser le manche pour détecter les frettes comme des lignes verticales. La
-projectivité 1D absorbée dans `fret_model.projectivity_abc` corrige l'échelle et
-la perspective, et le décalage entier `fret_offset` permet au premier pic détecté
-d'être une frette autre que le sillet.
+- l'ajustement est contraint par deux ancres lues à la main, le sillet
+  (`u_real = 0`) et la jonction corps/manche, frette 12 d'une classique
+  (`u_real = 1`). Il ne reste qu'un paramètre libre, calé sur les frettes
+  détectées ;
+- les points de contrôle (`anchors.json`) ne participent pas à l'ajustement. Ils
+  mesurent l'erreur qui reste, en frettes, et séparent l'erreur de lecture de
+  l'erreur de modèle. C'est ce qui donne l'incertitude absolue annoncée.
+
+La jonction et le chevalet sont lus sur d'autres frames que la référence : elles
+sont recalées à la volée (DriftCompensator, mode `frame`), donc tous les points
+vivent dans le même repère `u_strip`.
 """
 
 from __future__ import annotations
@@ -24,189 +28,209 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import fret_detect
 import neck
+from registration import DriftCompensator, wire_alignment
 
-STRIP_W = 800
-STRIP_H = 160
+class FrameRegistry:
+    """Projette un point d'une frame quelconque dans le repère u_strip de la référence."""
 
+    def __init__(self, reference_path: str, quad: dict):
+        self.compensator = DriftCompensator(reference_path, quad, mode="frame", model="affine")
+        self.quad = quad
+        self._cache: dict[str, tuple[dict, float, int]] = {}
 
-def column_profile(strip: np.ndarray) -> np.ndarray:
-    """Profil de brillance par colonne, sur la bande centrale du manche."""
-    gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype(np.float64)
-    gray = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(gray.astype(np.uint8)).astype(np.float64)
-    band = gray[int(0.15 * STRIP_H) : int(0.85 * STRIP_H), :]
-    return band.mean(axis=0)
+    def quad_for(self, frame_path: str) -> tuple[dict, float, int]:
+        if frame_path not in self._cache:
+            gray = cv2.imread(frame_path, cv2.IMREAD_GRAYSCALE)
+            if gray is None:
+                raise SystemExit(f"frame illisible: {frame_path}")
+            result = self.compensator.register(0, gray)
+            self._cache[frame_path] = (result.quad, result.shift_px, result.inliers)
+        return self._cache[frame_path]
 
-
-def rolling_median(x: np.ndarray, window: int) -> np.ndarray:
-    half = window // 2
-    padded = np.pad(x, half, mode="edge")
-    windows = np.lib.stride_tricks.sliding_window_view(padded, window)
-    return np.median(windows, axis=1)
-
-
-def find_peaks(profile: np.ndarray, min_distance: int = 12, rel_threshold: float = 0.25) -> np.ndarray:
-    """Maxima locaux du profil au-dessus du fond, espacés d'au moins `min_distance`."""
-    signal = profile - rolling_median(profile, 41)
-    signal = np.clip(signal, 0.0, None)
-    if signal.max() <= 0:
-        return np.array([], dtype=float)
-    threshold = rel_threshold * signal.max()
-    candidates = []
-    for i in range(1, len(signal) - 1):
-        if signal[i] < threshold or signal[i] < signal[i - 1] or signal[i] < signal[i + 1]:
-            continue
-        # centroïde local pour une position sous-pixel
-        lo, hi = max(0, i - 3), min(len(signal), i + 4)
-        weights = signal[lo:hi]
-        weights = weights / weights.sum()
-        candidates.append(float(np.dot(np.arange(lo, hi), weights)))
-    candidates.sort()
-    kept: list[float] = []
-    for value in candidates:
-        if not kept or value - kept[-1] >= min_distance:
-            kept.append(value)
-    return np.array(kept, dtype=float)
-
-
-def fit_projectivity(peaks_u: np.ndarray, fret_offset: int) -> tuple[np.ndarray, float]:
-    """Ajuste u_real = (a u + b) / (c u + 1) pour des frettes consécutives."""
-    frets = np.arange(len(peaks_u), dtype=np.float64) + fret_offset
-    target = neck.fret_to_u(frets)
-    # target * (c u + 1) = a u + b  ->  a u + b - c u target = target
-    a_mat = np.column_stack([peaks_u, np.ones_like(peaks_u), -peaks_u * target])
-    solution, *_ = np.linalg.lstsq(a_mat, target, rcond=None)
-    predicted = (solution[0] * peaks_u + solution[1]) / (solution[2] * peaks_u + 1.0)
-    rms = float(np.sqrt(np.mean((predicted - target) ** 2)))
-    return solution, rms
-
-
-def u_strip_from_real(u_real: float, abc: np.ndarray) -> float:
-    """Inverse de la projectivité 1D."""
-    a, b, c = abc
-    denom = c * u_real - a
-    if abs(denom) < 1e-12:
-        return float("nan")
-    return (b - u_real) / denom
-
-
-def strip_point_to_image(u_strip: float, v: float, quad: dict) -> np.ndarray:
-    h = neck.homography_from_quad(quad)
-    inv = np.linalg.inv(h)
-    return neck.project(inv, [[u_strip, v]])[0]
+    def u_strip(self, frame_path: str, points_px) -> np.ndarray:
+        quad, _, _ = self.quad_for(frame_path)
+        homography = neck.homography_from_quad(quad)
+        return neck.project(homography, points_px)[:, 0]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--frame", required=True, help="image servant de référence")
-    parser.add_argument("--coarse", required=True, help="JSON {quad: {nut_top, nut_bottom, far_bottom, far_top}}")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--frame", required=True, help="frame de référence de la calibration")
+    parser.add_argument("--timestamp", type=float, help="horodatage de cette frame dans la vidéo")
+    parser.add_argument("--coarse", required=True, help="quadrilatère grossier (JSON)")
+    parser.add_argument("--anchors", required=True, help="ancres et points de contrôle (JSON)")
     parser.add_argument("--out", required=True, help="calibration.json à écrire")
     parser.add_argument("--overlay", help="image de contrôle avec les frettes prédites")
-    parser.add_argument(
-        "--fret-offset",
-        type=int,
-        help="numéro de la première frette détectée (1 si toutes les frettes sont visibles depuis le sillet)",
-    )
-    parser.add_argument(
-        "--timestamp",
-        type=float,
-        help="horodatage de la frame de référence dans la vidéo source",
-    )
     parser.add_argument("--min-distance", type=int, default=12)
     parser.add_argument("--rel-threshold", type=float, default=0.25)
+    parser.add_argument(
+        "--outlier-fret",
+        type=float,
+        default=0.2,
+        help="écart au-delà duquel un pic détecté n'est pas une frette (en frette)",
+    )
     args = parser.parse_args()
 
     frame = cv2.imread(args.frame)
     if frame is None:
         raise SystemExit(f"frame illisible: {args.frame}")
     with open(args.coarse, encoding="utf-8") as fh:
-        coarse = json.load(fh)
-    quad = {k: tuple(coarse["quad"][k]) for k in neck.QUAD_KEYS}
+        quad = {k: tuple(v) for k, v in json.load(fh)["quad"].items()}
+    with open(args.anchors, encoding="utf-8") as fh:
+        anchors = json.load(fh)
+    frame_registry = FrameRegistry(args.frame, quad)
 
-    strip = neck.rectified_strip(frame, quad, STRIP_W, STRIP_H)
-    profile = column_profile(strip)
-    peaks_px = find_peaks(profile, args.min_distance, args.rel_threshold)
-    peaks_u = peaks_px / (STRIP_W - 1)
-    print(f"pics détectés dans la bande redressée: {len(peaks_u)}")
-    print("u_strip des pics:", np.round(peaks_u, 4).tolist())
-    if len(peaks_u) < 5:
-        raise SystemExit("trop peu de frettes détectées, ajuste --min-distance / --rel-threshold")
+    # 1. frettes détectées dans la bande redressée de la frame de référence
+    strip = neck.rectified_strip(frame, quad, fret_detect.STRIP_W, fret_detect.STRIP_H)
+    peaks_px = fret_detect.find_peaks(
+        fret_detect.column_profile(strip), args.min_distance, args.rel_threshold
+    )
+    peaks_u = peaks_px / (fret_detect.STRIP_W - 1)
+    print(f"frettes détectées: {len(peaks_u)}")
+    print("u_strip :", np.round(peaks_u, 4).tolist())
+    if len(peaks_u) < 6:
+        raise SystemExit("trop peu de frettes détectées")
 
-    best = None
-    for offset in range(0, 7):
-        solution, rms = fit_projectivity(peaks_u, offset)
-        # rejette les solutions non monotones ou dégénérées
-        a, b, c = solution
-        denom = c * peaks_u[-1] + 1.0
-        if a <= 0 or denom <= 0:
-            continue
-        print(f"  offset {offset}: RMS(u_real) = {rms:.5f}")
-        if best is None or rms < best[1]:
-            best = (offset, rms, solution)
-    if best is None:
-        raise SystemExit("aucun ajustement monotone trouvé")
-    if args.fret_offset is None:
-        offset, rms_u, abc = best
-        print(f"décalage retenu (RMS minimal): {offset}, RMS(u_real) = {rms_u:.5f}")
-        print("ATTENTION: le décalage entier n'est pas discriminant sur RMS seul,")
-        print("vérifie-le à l'oeil sur l'overlay ou force-le avec --fret-offset.")
-    else:
-        offset = args.fret_offset
-        solution, rms_u = fit_projectivity(peaks_u, offset)
-        abc = solution
-        print(f"décalage imposé: {offset}, RMS(u_real) = {rms_u:.5f}")
+    # 2. ancres dans le repère u_strip
+    nut = anchors["anchors"]["nut_fret0"]
+    joint = anchors["anchors"]["joint_fret12"]
+    u_nut = float(np.mean(frame_registry.u_strip(nut["frame"], nut["points_px"])))
+    u_joint = float(np.mean(frame_registry.u_strip(joint["frame"], joint["points_px"])))
+    print(f"ancre sillet  : u_strip = {u_nut:+.4f}")
+    print(f"ancre frette 12: u_strip = {u_joint:+.4f}")
 
-    frets = np.arange(len(peaks_u)) + offset
-    # résidu exprimé en pixels de l'image, le long de l'axe du manche
+    # 3. ajustement contraint par les deux ancres
+    fitted = fret_detect.fit_anchored(peaks_u, u_nut, u_joint, fret_offset=1, outlier_fret=args.outlier_fret)
+    abc = fitted["abc"]
+    print(f"projectivité ajustée: a={abc[0]:.4f} b={abc[1]:+.5f} c={abc[2]:+.5f}")
+    print(f"RMS en u_real sur les frettes: {fitted['rms_u']:.5f}")
+    inlier_mask = fitted["inlier_mask"]
+    print(f"frettes assignées: {fitted['frets_assigned'].astype(int).tolist()}")
+    print(f"pics retenus: {fitted['inliers']}/{len(peaks_u)}")
+    for index, fret in enumerate(fitted["frets_assigned"]):
+        if not inlier_mask[index]:
+            print(f"  pic rejeté: u_strip={peaks_u[index]:.4f} (aurait été la frette {int(fret)}, "
+                  f"écart {fitted['fret_residuals'][index]:+.2f} frette)")
+
+    # 4. résidu image des frettes détectées, sur les seuls pics retenus
+    inverse = np.linalg.inv(neck.homography_from_quad(quad))
     residuals_px = []
-    for index, fret in enumerate(frets):
-        u_strip_model = u_strip_from_real(neck.fret_to_u(fret), abc)
-        p_model = strip_point_to_image(u_strip_model, 0.5, quad)
-        p_obs = strip_point_to_image(float(peaks_u[index]), 0.5, quad)
-        residuals_px.append(float(np.linalg.norm(p_model - p_obs)))
+    for index, fret in enumerate(fitted["frets_assigned"]):
+        if not inlier_mask[index]:
+            continue
+        u_strip_model = fret_detect.u_strip_from_real(neck.fret_to_u(fret), abc)
+        model_point = neck.project(inverse, [[u_strip_model, 0.5]])[0]
+        observed_point = neck.project(inverse, [[float(peaks_u[index]), 0.5]])[0]
+        residuals_px.append(float(np.linalg.norm(model_point - observed_point)))
     residuals_px = np.array(residuals_px)
-    print(f"frettes détectées: {int(frets[0])}..{int(frets[-1])}")
-    print(f"résidu image: moyenne {residuals_px.mean():.2f} px, max {residuals_px.max():.2f} px")
+    print(f"résidu image sur les pics retenus: moyenne {residuals_px.mean():.2f} px, max {residuals_px.max():.2f} px")
 
+    # 5. modèle libre v1, pour mesurer le déplacement apporté par l'ancre de frette 12
+    abc_free, rms_free = fret_detect.fit_unconstrained(peaks_u, 1)
+    fret12_free = float(neck.u_to_fret(neck.strip_to_real(np.array([u_joint]), abc_free))[0])
+    print(f"modèle libre (v1): frette 12 prédite sur la jonction = {fret12_free:.2f} "
+          f"(écart {-12.0 + fret12_free:+.2f} frette), RMS {rms_free:.5f}")
+
+    # 6. points de contrôle
+    controls = []
+    for control in anchors.get("control_points", []):
+        u_strip_values = frame_registry.u_strip(control["frame"], control["points_px"])
+        u_real_values = neck.strip_to_real(u_strip_values, abc)
+        expect = control["expect"]
+        entry = {
+            "name": control["name"],
+            "frame": control["frame"],
+            "points_px": control["points_px"],
+            "uncertainty_px": control.get("uncertainty_px"),
+            "how": control.get("how"),
+            "u_real_observed": [round(float(v), 4) for v in np.atleast_1d(u_real_values)],
+            "expect": expect,
+        }
+        if "fret" in expect:
+            observed_fret = float(neck.u_to_fret(np.atleast_1d(u_real_values)[0]))
+            error_fret = observed_fret - expect["fret"]
+            entry["fret_observed"] = round(observed_fret, 3)
+            entry["fret_error"] = round(error_fret, 3)
+            print(f"contrôle {control['name']:12s}: frette prédite {observed_fret:6.2f} "
+                  f"vs {expect['fret']:.1f} attendue -> erreur {error_fret:+.2f} frette")
+        else:
+            observed = np.atleast_1d(u_real_values)
+            error_u = observed - expect["u_real"]
+            # Le chevalet est à un diapason du sillet, donc u_real = 2. Un écart
+            # d_u à cet endroit vaut un défaut d'échelle relatif de d_u / 2.
+            # Une échelle fausse de eps place la frette 12 (moitié du diapason)
+            # à eps/2 en relatif, soit eps/2 / (ln2/12 * 0.5) frettes, ce qui
+            # donne 17.3 * eps, donc 8.66 * d_u.
+            scale_error = error_u / 2.0
+            error_fret = scale_error * 17.32
+            entry["fret_equivalent"] = 12.0
+            entry["u_real_error"] = [round(float(v), 4) for v in error_u]
+            entry["scale_error_relative"] = [round(float(v), 4) for v in scale_error]
+            entry["fret_error"] = [round(float(v), 3) for v in error_fret]
+            print(f"contrôle {control['name']:12s}: u_real {np.round(observed, 3).tolist()} "
+                  f"vs {expect['u_real']:.1f} attendu -> défaut d'échelle "
+                  f"{(100 * scale_error).round(1).tolist()} %, soit {np.round(error_fret, 2).tolist()} "
+                  f"frette(s) à la frette 12")
+        controls.append(entry)
+
+    # 7. écriture
     calibration = {
         "source_video": "https://www.youtube.com/watch?v=S3GhCOWuHjY (Thu Le, Porro), 1920x1080, 25 fps",
-        "reference_frame": str(args.frame),
+        "schema_version": 2,
+        "reference_frame": args.frame,
         "reference_timestamp_s": args.timestamp,
         "reference_size": [int(frame.shape[1]), int(frame.shape[0])],
         "quad": {k: [float(c) for c in quad[k]] for k in neck.QUAD_KEYS},
-        "notes": [
-            "quadrilatere lu a la main sur la frame de reference : le sillet est la jonction manche/tete, bande d'os epaisse, mecaniques au-dela",
-            "premiere frette detectee = frette 1 : les ecarts entre pics sont reguliers depuis le sillet, aucun trou",
-            "numerotation absolue portee par ces deux points seulement, incertitude estimee +/- 1 frette",
-            "la position exacte du sillet le long de l'axe est de toute facon reajustee par le parametre b de la projectivite",
-        ],
+        "anchors": {
+            "nut_fret0": {"u_strip": round(u_nut, 5), **{k: nut[k] for k in ("frame", "points_px", "uncertainty_px", "how")}},
+            "joint_fret12": {"u_strip": round(u_joint, 5), **{k: joint[k] for k in ("frame", "points_px", "uncertainty_px", "how")}},
+        },
         "fret_model": {
-            "law": "u_real = 2 * (1 - 2^(-n/12)), u_real = 1.0 sur la frette 12",
-            "projectivity_abc": [float(v) for v in abc],
-            "fret_offset": int(offset),
-            "frets_detected": [int(frets[0]), int(frets[-1])],
-            "rms_residual_u": rms_u,
+            "law": "u_real = 2 * (1 - 2^(-n/12)), u_real = 1.0 sur la frette 12, 2.0 au chevalet",
+            "projectivity_abc": [round(float(v), 6) for v in abc],
+            "constraint": "sillet (u_real = 0) et jonction corps/manche (u_real = 1, frette 12)",
+            "fret_offset": 1,
+            "frets_detected": [int(fitted["frets_assigned"][0]), int(fitted["frets_assigned"][-1])],
+            "wires_inliers": fitted["inliers"],
+            "wires_rejected_fret_labels": fitted["outliers"],
+            "outlier_threshold_fret": args.outlier_fret,
+            "rms_residual_u": fitted["rms_u"],
             "residual_px_mean": float(residuals_px.mean()),
             "residual_px_max": float(residuals_px.max()),
+            "free_fit_fret12_on_joint": round(fret12_free, 3),
+            "free_fit_rms_u": rms_free,
         },
+        "control_points": controls,
     }
     Path(args.out).write_text(json.dumps(calibration, indent=2) + "\n", encoding="utf-8")
     print(f"écrit: {args.out}")
 
+    # 8. contrôle du recalage lui-même, sur la frame de référence
+    alignment = wire_alignment(frame, quad, abc, tolerance_fret=0.2)
+    if alignment:
+        print(f"contrôle indépendant sur la frame de référence: {alignment['wires']} frettes, "
+              f"{alignment['residual_fret_mean']:.3f} frette ({alignment['residual_px_mean']:.2f} px)")
+
     if args.overlay:
         canvas = frame.copy()
         for fret in range(0, 20):
-            u_strip = u_strip_from_real(neck.fret_to_u(fret), abc)
+            u_strip = fret_detect.u_strip_from_real(neck.fret_to_u(fret), abc)
             if not np.isfinite(u_strip) or not (-0.05 <= u_strip <= 1.05):
                 continue
-            p1 = strip_point_to_image(u_strip, 0.0, quad)
-            p2 = strip_point_to_image(u_strip, 1.0, quad)
+            p1 = neck.project(inverse, [[u_strip, 0.0]])[0]
+            p2 = neck.project(inverse, [[u_strip, 1.0]])[0]
             colour = (0, 0, 255) if fret % 12 == 0 else (0, 255, 0)
             cv2.line(canvas, tuple(np.int32(p1)), tuple(np.int32(p2)), colour, 1, cv2.LINE_AA)
-            mid = (p1 + p2) / 2
-            cv2.putText(canvas, str(fret), tuple(np.int32(mid)), cv2.FONT_HERSHEY_SIMPLEX, 0.35, colour, 1)
-        src = np.array([quad[k] for k in neck.QUAD_KEYS], dtype=np.int32)
-        cv2.polylines(canvas, [src], True, (255, 0, 255), 1)
+            middle = (p1 + p2) / 2
+            cv2.putText(canvas, str(fret), tuple(np.int32(middle)), cv2.FONT_HERSHEY_SIMPLEX, 0.35, colour, 1)
+        source = np.array([quad[k] for k in neck.QUAD_KEYS], dtype=np.int32)
+        cv2.polylines(canvas, [source], True, (255, 0, 255), 1)
+        # points d'ancrage et de contrôle, ramenés dans la frame de référence
+        for a in anchors["anchors"].values():
+            for point in a["points_px"]:
+                cv2.drawMarker(canvas, tuple(np.int32(point)), (255, 0, 0), cv2.MARKER_CROSS, 12, 1)
         cv2.imwrite(args.overlay, canvas)
         print(f"écrit: {args.overlay}")
 

@@ -1,17 +1,21 @@
-"""Chiffres du spike : dérive, résolution, stabilité, distribution des positions.
+"""Chiffres de la v2 : calibration, recalage, bruit, fenêtres stables, écarts entre variantes.
 
     .venv/bin/python analyze.py --observations out/observations.json \
-        --static out/observations-static.json --calibration calibration.json \
-        --plot out/position-timeline.png
+        --variants off=out/observations-off.json v1_affine=out/observations-v1-affine.json \
+                   v2_affine=out/observations-v2-affine.json segment=out/observations-segment.json \
+        --calibration calibration.json --registration out/registration.json \
+        --plot position-timeline.png
 
-Sort des chiffres sur stdout, destinés au README.
+Tout sort sur stdout, destiné au README. Les écarts entre variantes isolent deux
+effets : le passage de la calibration v1 à la v2 (à recalage identique) et le
+passage de la similarité par frame à l'homographie par frame (à calibration
+identique).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 
 import numpy as np
 
@@ -23,7 +27,7 @@ def load(path: str) -> dict:
         return json.load(fh)
 
 
-def positions(payload: dict) -> dict[int, tuple[float, float]]:
+def fret_series(payload: dict) -> dict[int, tuple[float, float]]:
     """frame_index -> (temps, frette estimée)."""
     return {
         o["frame_index"]: (o["time_s"], o["position"]["fret"])
@@ -32,118 +36,147 @@ def positions(payload: dict) -> dict[int, tuple[float, float]]:
     }
 
 
-def px_per_fret(calibration: dict, frets=(1.0, 3.0, 5.0, 7.0, 9.0, 12.0)) -> list[tuple[float, float]]:
-    """Résolution spatiale du repère, en pixels par frette, le long du manche."""
-    frame = neck.NeckFrame.from_calibration(calibration)
-    h = neck.homography_from_quad(frame.quad)
-    inv = np.linalg.inv(h)
-    rows = []
-    for fret in frets:
-        u1 = neck.fret_to_u(fret)
-        u2 = neck.fret_to_u(fret + 1.0)
-        uv = np.array([[u1, 0.5], [u2, 0.5]])
-        homog = np.hstack([uv, np.ones((2, 1))]) @ inv.T
-        points = homog[:, :2] / homog[:, 2:3]
-        rows.append((fret, float(np.linalg.norm(points[1] - points[0]))))
-    return rows
-
-
-def window_stability(fret_by_frame: dict[int, tuple[float, float]], window_s: float = 1.5) -> dict:
-    """Dispersion de l'estimation dans des fenêtres glissantes de `window_s`.
-
-    1.5 s = 4 à 5 frames à 3 fps : assez pour une dispersion, assez court pour que
-    la main soit encore dans la même position.
-    """
-    times = np.array([v[0] for v in fret_by_frame.values()])
-    frets = np.array([v[1] for v in fret_by_frame.values()])
-    order = np.argsort(times)
-    times, frets = times[order], frets[order]
-    mads = []
-    for start in np.arange(times.min(), times.max() - window_s, window_s / 2):
-        mask = (times >= start) & (times < start + window_s)
-        if mask.sum() >= 3:
-            chunk = frets[mask]
-            mads.append(float(np.median(np.abs(chunk - np.median(chunk)))))
-    mads = np.array(mads)
+def jitter(series: dict[int, tuple[float, float]]) -> dict:
+    ordered = sorted(series.items(), key=lambda item: item[1][0])
+    frets = np.array([value[1] for _, value in ordered])
+    if len(frets) < 3:
+        return {}
+    deltas = np.abs(np.diff(frets))
+    smoothed = np.array([np.median(frets[max(0, i - 1) : i + 2]) for i in range(len(frets))])
     return {
-        "windows": int(len(mads)),
-        "mad_median": round(float(np.median(mads)), 3) if len(mads) else 0.0,
-        "mad_p90": round(float(np.percentile(mads, 90)), 3) if len(mads) else 0.0,
-        "share_windows_below_half_fret": round(float(np.mean(mads < 0.5)), 3) if len(mads) else 0.0,
-        "share_windows_below_one_fret": round(float(np.mean(mads < 1.0)), 3) if len(mads) else 0.0,
+        "frames": len(frets),
+        "raw_median": round(float(np.median(deltas)), 3),
+        "raw_p90": round(float(np.percentile(deltas, 90)), 3),
+        "smoothed3_median": round(float(np.median(np.abs(np.diff(smoothed)))), 3),
+        "smoothed3_p90": round(float(np.percentile(np.abs(np.diff(smoothed)), 90)), 3),
     }
 
 
-def fret_clustering(frets: np.ndarray) -> dict:
-    """Les positions estimées tombent-elles près de frettes entières ?"""
-    fractional = frets - np.round(frets)
+def delta_against(series: dict, reference: dict) -> dict | None:
+    common = sorted(set(series) & set(reference))
+    if not common:
+        return None
+    deltas = np.array([abs(series[k][1] - reference[k][1]) for k in common])
     return {
-        "share_within_0_3_of_integer": round(float(np.mean(np.abs(fractional) < 0.3)), 3),
-        "share_within_0_25_of_integer": round(float(np.mean(np.abs(fractional) < 0.25)), 3),
+        "frames": len(common),
+        "median": round(float(np.median(deltas)), 3),
+        "p90": round(float(np.percentile(deltas, 90)), 3),
+        "max": round(float(deltas.max()), 3),
+    }
+
+
+def window_stats(windows: list[dict]) -> dict:
+    if not windows:
+        return {}
+    durations = np.array([w["duration_s"] for w in windows])
+    mads = np.array([w["fret_mad"] for w in windows])
+    supports = np.array([w["support"] for w in windows])
+    return {
+        "count": len(windows),
+        "duration_median_s": round(float(np.median(durations)), 2),
+        "duration_min_s": round(float(durations.min()), 2),
+        "duration_max_s": round(float(durations.max()), 2),
+        "duration_total_s": round(float(durations.sum()), 1),
+        "support_median": int(np.median(supports)),
+        "mad_median": round(float(np.median(mads)), 3),
+        "mad_p90": round(float(np.percentile(mads, 90)), 3),
+        "share_mad_under_half_fret": round(float(np.mean(mads < 0.5)), 3),
+        "share_mad_under_one_fret": round(float(np.mean(mads < 1.0)), 3),
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--observations", default="out/observations.json")
-    parser.add_argument("--static", default="out/observations-static.json")
+    parser.add_argument("--variants", nargs="*", default=[], help="nom=chemin, comparés à --observations")
     parser.add_argument("--calibration", default="calibration.json")
+    parser.add_argument("--registration", default="out/registration.json")
     parser.add_argument("--plot", default=None)
     args = parser.parse_args()
 
-    compensated = load(args.observations)
-    static = load(args.static)
+    shipped = load(args.observations)
     calibration = load(args.calibration)
+    series = fret_series(shipped)
 
-    drift = positions(compensated)
-    fixed = positions(static)
-    common = sorted(set(drift) & set(fixed))
-    print(f"frames avec position dans les deux passes : {len(common)}")
+    print("== calibration ==")
+    model = calibration["fret_model"]
+    for name, anchor in calibration["anchors"].items():
+        print(f"  ancre {name:13s}: u_strip {anchor['u_strip']:+.4f}  (±{anchor['uncertainty_px']} px de lecture)")
+    print(f"  frettes détectées: {model['frets_detected']}, retenues {model['wires_inliers']}, "
+          f"rejetées {model['wires_rejected_fret_labels']}")
+    print(f"  RMS u_real {model['rms_residual_u']:.5f}, résidu image {model['residual_px_mean']:.2f} px "
+          f"moyen, {model['residual_px_max']:.2f} px max")
+    print(f"  modèle libre (sans ancre de frette 12) plaçait la jonction à la frette "
+          f"{model['free_fit_fret12_on_joint']:.2f}")
+    for control in calibration.get("control_points", []):
+        if "fret_observed" in control:
+            print(f"  contrôle {control['name']:11s}: frette {control['fret_observed']:.2f} "
+                  f"vs {control['expect']['fret']:.1f} -> erreur {control['fret_error']:+.2f} frette")
+        else:
+            print(f"  contrôle {control['name']:11s}: défaut d'échelle "
+                  f"{[round(100 * v, 1) for v in control['scale_error_relative']]} %, "
+                  f"soit {control['fret_error']} frette(s) à la frette 12")
 
-    deltas = np.array([abs(drift[k][1] - fixed[k][1]) for k in common])
-    times = np.array([drift[k][0] for k in common])
-    print(f"écart quadrilatère fixe / compensé : médiane {np.median(deltas):.2f} frette, "
-          f"p90 {np.percentile(deltas, 90):.2f}, max {deltas.max():.2f}")
-    for low, high in ((13, 30), (30, 60), (60, 90), (90, 120)):
-        mask = (times >= low) & (times < high)
-        if mask.any():
-            print(f"  {low:3d}-{high:3d} s : écart médian {np.median(deltas[mask]):.2f} frette "
-                  f"(n={int(mask.sum())})")
+    registration_summary = load(args.registration) if args.registration else None
+    if registration_summary:
+        print("\n== recalage, résidu mesuré sur les frettes ==")
+        print(f"  {'mode':16s} {'médian':>8s} {'p90':>8s} {'max':>8s} {'<1px':>6s} {'replis':>6s}")
+        for row in registration_summary["results"]:
+            label = f"{row['mode']}/{row['model']}"
+            print(f"  {label:16s} {row['residual_px_median']:8.2f} {row['residual_px_p90']:8.2f} "
+                  f"{row['residual_px_max']:8.2f} {row['share_under_1px']:6.2f} {row['fallback_frames']:6d}")
 
-    shifts = np.array([o.get("drift_px", 0.0) for o in compensated["observations"]])
-    print(f"dérive caméra estimée : médiane {np.median(shifts):.1f} px, max {shifts.max():.1f} px")
+    summary = shipped["summary"]
+    print("\n== détection ==")
+    print(f"  frames {summary['frames']}, au moins une main {100 * summary['detection_rate_any_hand']:.1f} %, "
+          f"deux mains {100 * summary['detection_rate_two_hands']:.1f} %, "
+          f"main fretée exploitable {100 * summary['plausible_fretting_hand_rate']:.1f} %")
 
-    print("\nrésolution du repère (pixels par frette, sur le bord haut du manche) :")
-    for fret, px in px_per_fret(calibration):
-        print(f"  frette {fret:4.1f} : {px:5.1f} px/frette")
-
-    stats = window_stability(drift)
-    print("\nstabilité par fenêtre glissante de 1.5 s (médiane des écarts absolus à la médiane) :")
+    stats = jitter(series)
+    print("\n== bruit frame à frame (3 fps) ==")
     for key, value in stats.items():
         print(f"  {key}: {value}")
 
-    ordered = sorted(drift.items(), key=lambda item: item[1][0])
-    series = np.array([v[1] for _, v in ordered])
-    jitter = np.abs(np.diff(series))
-    smoothed = np.array([np.median(series[max(0, i - 1):i + 2]) for i in range(len(series))])
-    jitter_smoothed = np.abs(np.diff(smoothed))
-    print("\nbruit frame à frame (3 fps) :")
-    print(f"  brut          : médiane {np.median(jitter):.3f} frette, p90 {np.percentile(jitter, 90):.3f}")
-    print(f"  médiane 3 frames: médiane {np.median(jitter_smoothed):.3f} frette, p90 {np.percentile(jitter_smoothed, 90):.3f}")
-
-    frets = np.array([v[1] for v in drift.values()])
-    print("\ndistribution des positions estimées :")
-    print(f"  min {frets.min():.2f}  p05 {np.percentile(frets, 5):.2f}  médiane {np.median(frets):.2f} "
-          f" p95 {np.percentile(frets, 95):.2f}  max {frets.max():.2f}")
-    values, counts = np.unique(np.round(frets), return_counts=True)
-    top = sorted(zip(counts, values), reverse=True)[:8]
-    print("  frettes entières les plus fréquentes : " + ", ".join(f"{int(v)} ({c} frames)" for c, v in top))
-    for key, value in fret_clustering(frets).items():
+    windows = shipped.get("windows", [])
+    print("\n== fenêtres de position stable ==")
+    for key, value in window_stats(windows).items():
         print(f"  {key}: {value}")
 
-    frames = len(compensated["observations"])
-    with_position = len(drift)
-    print(f"\nframes traitées {frames}, avec position {with_position} ({100.0 * with_position / frames:.1f} %)")
+    if args.variants:
+        print("\n== écarts de position entre variantes (frames communes) ==")
+        for variant in args.variants:
+            name, _, path = variant.partition("=")
+            other = fret_series(load(path))
+            delta = delta_against(other, series)
+            if delta:
+                print(f"  {name:10s} vs livré: médiane {delta['median']:.2f} frette, "
+                      f"p90 {delta['p90']:.2f}, max {delta['max']:.2f} (n={delta['frames']})")
+                for low, high, label in ((0.0, 4.0, "frettes < 4"), (4.0, 8.0, "frettes 4-8"),
+                                         (8.0, 20.0, "frettes > 8")):
+                    subset = [k for k in set(other) & set(series) if low <= series[k][1] < high]
+                    if len(subset) >= 10:
+                        values = np.array([abs(other[k][1] - series[k][1]) for k in subset])
+                        print(f"      {label:12s} médiane {np.median(values):.2f} "
+                              f"max {values.max():.2f} (n={len(values)})")
+
+    frets = np.array([value[1] for value in series.values()])
+    print("\n== distribution des positions ==")
+    print(f"  min {frets.min():.2f}  p05 {np.percentile(frets, 5):.2f}  médiane {np.median(frets):.2f}  "
+          f"p95 {np.percentile(frets, 95):.2f}  max {frets.max():.2f}")
+    fractional = frets - np.round(frets)
+    print(f"  part à moins de 0,3 frette d'une frette entière: {np.mean(np.abs(fractional) < 0.3):.3f}")
+    values, counts = np.unique(np.round(frets), return_counts=True)
+    top = sorted(zip(counts, values), reverse=True)[:6]
+    print("  frettes entières les plus fréquentes: " + ", ".join(f"{int(v)} ({c})" for c, v in top))
+
+    if windows:
+        print("\n== fenêtres (5 premières et la plus dispersée) ==")
+        for window in windows[:5]:
+            print(f"  {window['start_s']:6.2f}-{window['end_s']:6.2f} s  frette {window['fret_median']:5.2f} "
+                  f"± {window['fret_mad']:.2f}  support {window['support']:2d}  conf {window['confidence_mean']:.2f}")
+        worst = max(windows, key=lambda w: w["fret_mad"])
+        print(f"  la plus dispersée: {worst['start_s']:.2f}-{worst['end_s']:.2f} s  "
+              f"frette {worst['fret_median']:.2f} ± {worst['fret_mad']:.2f}  support {worst['support']}")
 
     if args.plot:
         import matplotlib
@@ -152,23 +185,32 @@ def main() -> None:
         import matplotlib.pyplot as plt
 
         fig, axes = plt.subplots(2, 1, figsize=(11, 6), sharex=True, height_ratios=[3, 1])
-        for key, label, colour in ((fixed, "quadrilatère fixe", "#999999"), (drift, "dérive compensée", "#cc0000")):
-            ordered = sorted(key.values())
-            axes[0].plot([t for t, _ in ordered], [f for _, f in ordered], ".", markersize=2, label=label, color=colour)
+        for variant in args.variants:
+            name, _, path = variant.partition("=")
+            if name == "off":
+                ordered = sorted(fret_series(load(path)).values())
+                axes[0].plot([t for t, _ in ordered], [f for _, f in ordered], ".", markersize=2,
+                             color="#999999", label="quadrilatère figé")
+        ordered = sorted(series.values())
+        axes[0].plot([t for t, _ in ordered], [f for _, f in ordered], ".", markersize=2,
+                     color="#cc0000", label="recalage par frame, homographie")
+        for window in windows:
+            axes[0].hlines(window["fret_median"], window["start_s"], window["end_s"],
+                           color="#0066cc", linewidth=2, alpha=0.7)
         axes[0].set_ylabel("frette estimée (0 = sillet)")
         axes[0].invert_yaxis()
         axes[0].legend(loc="lower left", fontsize=8)
-        axes[0].set_title("Position de main gauche estimée, Thu Le / Porro")
+        axes[0].set_title("Position de main gauche estimée, Thu Le / Porro (v2)")
         axes[0].grid(alpha=0.3)
-        axes[1].plot([o["time_s"] for o in compensated["observations"]],
-                     [o.get("drift_px", 0.0) for o in compensated["observations"]],
+        axes[1].plot([o["time_s"] for o in shipped["observations"]],
+                     [o.get("drift_px", 0.0) for o in shipped["observations"]],
                      ".", markersize=2, color="#0066cc")
-        axes[1].set_ylabel("dérive (px)")
+        axes[1].set_ylabel("dérive estimée (px)")
         axes[1].set_xlabel("temps (s)")
         axes[1].grid(alpha=0.3)
         fig.tight_layout()
         fig.savefig(args.plot, dpi=110)
-        print(f"écrit: {args.plot}")
+        print(f"\nécrit: {args.plot}")
 
 
 if __name__ == "__main__":

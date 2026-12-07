@@ -5,224 +5,285 @@ gauche depuis une vidéo de guitare classique, pour **contraindre un doigté**, 
 pour transcrire. Ce dossier est autonome, il ne touche ni au workspace Rust, ni à
 l'app, ni au moteur Python.
 
-Verdict : oui, c'est exploitable comme contrainte **souple**, à trois conditions.
-La position estimée est stable à environ 0,1 frette sur des fenêtres de 1,5 s. Le
-repère du manche doit être recalé sur la dérive caméra, sinon l'erreur monte à
-1,6 frette. La numérotation absolue des frettes repose sur une seule lecture
-manuelle et vaut ± 1 frette.
+La v1 (sillet et première frette comme seuls ancrages, dérive compensée par
+similarité) a été livrée puis fusionnée. La v2 ajoute trois choses et les mesure :
+une seconde ancre de calibration sur la jonction corps/manche (frette 12), un
+recalage de dérive estimé frame par frame en homographie et comparé à un recalage
+par segment, et une agrégation en fenêtres de position stable. Le livrable
+`observations_porro.json` est prêt à être consommé par l'optimiseur.
+
+Verdict : exploitable comme contrainte **souple**. Le résidu de recalage mesuré
+sur les frettes tombe de 8,4 px à 2,5 px, la position estimée est stable à 0,08
+frette par fenêtre, et l'erreur de numérotation absolue vaut 0,15 frette de
+répétabilité sur les lectures, jusqu'à 0,8 frette sur le seul contrôle d'échelle
+disponible, et 1 frette si la convention de jonction s'avérait fausse.
 
 ## Vidéo et échantillonnage
 
 - Source : <https://www.youtube.com/watch?v=S3GhCOWuHjY> (Thu Le, Porro),
   1920x1080, 25 fps, 127,9 s. Le morceau occupe 13,3 s à 119,5 s.
-- Extraction à 3 fps : 384 frames au total, 322 dans la fenêtre jouée.
-  L'horodatage de chaque frame est lu dans la sortie de `showinfo`, donc vrai par
-  rapport au flux, et non déduit d'un `(i-1)/fps`.
-- La vidéo n'est pas versionnée (`source-thule-porro.mp4` est ignoré).
+- Extraction à 3 fps : 384 frames, 322 dans la fenêtre jouée. L'horodatage de
+  chaque frame est lu dans la sortie de `showinfo`, donc vrai par rapport au flux.
+- La vidéo et les frames ne sont pas versionnées.
 
-## Repère du manche
+## Repère du manche : deux ancres
 
-Deux étapes, dans `calibrate_neck.py`.
+`calibrate_neck.py` ajuste une projectivité 1D `u_real = (a·u + b) / (c·u + 1)` sur
+la loi du tempérament égal `u_real = 2·(1 - 2^(-n/12))`. Deux contraintes la
+fixent, il ne reste qu'un paramètre libre, calé sur les frettes détectées :
 
-1. **Quadrilatère grossier**, lu à la main sur une frame où la main est haut sur
-   le manche (t = 119 s, frame 358), avec `annotate_frame.py` qui affiche une
-   grille de coordonnées. Les quatre points sont dans `coarse_quad.json` :
-   `nut_top`, `nut_bottom` (sillet), `far_top`, `far_bottom` (dernière frette
-   visible avant la caisse). L'homographie envoie ce quadrilatère sur le carré
-   unité : `u` le long du manche, `v` en travers.
-2. **Ajustement de la loi des frettes.** On redresse la touche, on projette la
-   brillance par colonne, on détecte les frettes comme des pics verticaux, puis
-   on ajuste une projectivité 1D `u_real = (a·u + b) / (c·u + 1)` sur la loi du
-   tempérament égal `u_real = 2·(1 - 2^(-n/12))`, c'est-à-dire `u_real = 1` sur la
-   frette 12. L'échelle de `u` et la position exacte du sillet sont ainsi
-   recalculées, le quadrilatère manuel ne sert qu'à redresser.
+| ancre | point | `u_strip` | lecture |
+|---|---|---|---|
+| sillet (frette 0) | jonction manche/tête, bande d'os épaisse | 0,0000 | ± 6 px |
+| jonction corps/manche (frette 12) | point triple bord de touche / table / manche | 0,7301 | ± 10 px |
 
-Résultat de l'ajustement : 11 frettes détectées (1 à 11), RMS 0,0036 en `u_real`,
-résidu moyen 1,32 px sur l'image et 4,17 px au pire. Les frettes prédites tombent
-donc sur les frettes réelles à 1,3 px près en moyenne, 4,2 px au pire.
+Le sillet et la frette 1 viennent du quadrilatère grossier (`coarse_quad.json`) et
+de la première frette détectée. Les frettes détectées sont donc assignées 1 à 11.
+La jonction est lue sur une autre frame que la référence (t = 45 s), recalée à la
+volée, parce que la main couvre la frette 12 sur la frame de référence.
 
-Résolution du repère, en pixels par frette le long du manche :
+Résidus de la calibration :
 
-| frette | 1 | 3 | 5 | 7 | 9 | 12 |
-|---|---|---|---|---|---|---|
-| px / frette | 76,5 | 62,2 | 51,3 | 42,8 | 36,0 | 28,2 |
+- 11 frettes détectées, 10 retenues, 1 pic rejeté (`u_strip` 0,696, à 0,32 frette
+  de la frette 11 qu'il aurait dû être, donc pas une frette).
+- RMS 0,0027 en `u_real`, soit 0,78 px en moyenne et 3,89 px au pire sur l'image.
+- Contrôle indépendant sur la frame de référence, seuil de rejet resserré :
+  10 frettes, 0,021 frette (0,81 px).
+- Le modèle libre de la v1, sans ancre de frette 12, plaçait la jonction à la
+  frette 11,75. L'ancre déplace donc le modèle de 0,25 frette à cet endroit.
 
-Le côté « haut de l'image » du quadrilatère n'a pas été identifié comme grave ou
-aigu. Cela ne change rien à `u`, mais interdit d'utiliser `v` comme numéro de
-corde.
+Sensibilité au rejet des pics. Les sept premières frettes suivent la loi à
+0,0004 en `u_real`, les trois dernières détections sont plus irrégulières (une est
+rejetée). En ajustant sur 7, 8, 9, 10 ou 11 pics :
 
-## Ce que mesure `detect_hands.py`
+| pics utilisés | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|
+| `a` | 1,6159 | 1,6130 | 1,6101 | 1,6072 | 1,6043 |
+| frette estimée à `u_strip` = 0,5 | 7,718 | 7,713 | 7,708 | 7,703 | 7,698 |
 
-Par frame : MediaPipe HandLandmarker (modèle `hand_landmarker.task`, float16,
-mode vidéo) donne jusqu'à deux mains. Pour chaque main on projette 21 landmarks
-dans le repère du manche et on calcule quatre estimateurs de position (bout de
-l'index, centroïde, moyenne des quatre bouts de doigts, moyenne index + majeur).
-L'estimateur principal est **le bout de l'index**, qui approche la frette basse
-de la position tenue.
+Le choix de rejeter ou non les pics lointains déplace la position estimée de
+0,02 frette. La calibration ne dépend donc pas de ce réglage.
 
-La main fretée n'est pas choisie sur l'étiquette gauche/droite de MediaPipe. Le
-modèle étiquette bien `Left` pour la main fretée sur les 293 frames retenues,
-mais 9 frames sur les 289 à deux mains portent deux fois la même étiquette. La
-sélection se fait donc sur la géométrie : la main qui a le plus de landmarks sur
-le manche élargi, avec un centre en `v` entre -0,5 et 1,5. Une frame qui ne passe
-pas ce filtre ne produit **aucune** observation plutôt qu'une frette douteuse.
+Effet de l'ancre sur les positions estimées, à recalage identique entre la
+calibration de la v1 et celle-ci : 0,03 frette de médiane, 0,19 au p90, et 0,13 de
+médiane au-delà de la frette 8. L'ancre ne bouge donc presque rien là où la main
+se tient (frette 7), et c'est normal : les frettes 1 à 11 fixaient déjà l'échelle
+locale, l'ancre corrige l'extrémité lointaine.
 
-La dérive caméra est estimée par ORB + RANSAC (affine partielle) contre la frame
-de référence, ce qui déplace le quadrilatère. `--drift-compensate` active ce
-recalage.
+## Points de contrôle et erreur absolue
+
+Les points de contrôle ne participent pas à l'ajustement. Trois lectures
+manuelles indépendantes :
+
+| contrôle | attendu | observé | erreur |
+|---|---|---|---|
+| jonction lue à t = 33 s | frette 12 | frette 11,95 | − 0,05 frette |
+| jonction lue à t = 75 s | frette 12 | frette 11,85 | − 0,15 frette |
+| sillet de chevalet (deux bouts) | `u_real` = 2,0 | 2,019 et 2,089 | 0,9 % et 4,5 % d'échelle, soit 0,16 à 0,77 frette à la frette 12 |
+
+Deux lectures de la même jonction sur deux frames différentes tombent à 0,1 frette
+l'une de l'autre : c'est la répétabilité de la lecture à la main, et c'est le
+plancher de l'erreur absolue. Le chevalet est le seul contrôle qui teste l'échelle
+sur toute la longueur de corde, mais il est très extrapolé (le quadrilatère
+s'arrête vers la frette 15), d'où sa fourchette large.
+
+Bilan : 0,15 frette de répétabilité de lecture, 0,2 à 0,8 frette pour le contrôle
+d'échelle, et ± 1 frette si l'instrument n'était pas joint à la frette 12. Cette
+convention n'est pas vérifiable sur l'image, c'est le terme dominant.
+
+## Recalage de la dérive
+
+La caméra zoome lentement : 56 px de déplacement médian, 100 px au maximum. Trois
+modes sont implémentés dans `registration.py` :
+
+- `off` : quadrilatère figé de la calibration.
+- `frame` : une transformation par frame contre la frame de référence.
+- `segment` : deux sauts courts, la frame du milieu du segment (~10 s) étant
+  recalée une fois contre la référence, puis chaque frame contre ce milieu.
+
+Et deux modèles : similarité (rotation, échelle, translation) ou homographie
+complète. Le résidu n'est pas la qualité de l'appariement ORB mais l'écart, sur le
+manche, entre les frettes détectées et les frettes prédites, mesuré sur 33 frames
+réparties dans le morceau :
+
+| mode | médian | p90 | max | frames sous 1 px |
+|---|---|---|---|---|
+| figé | 8,38 px | 9,39 | 11,95 | 0 % |
+| frame, similarité | 3,60 px | 6,19 | 11,05 | 15 % |
+| segment, similarité | 3,79 px | 8,38 | 10,81 | 3 % |
+| frame, homographie | 2,51 px | 4,73 | 11,10 | 27 % |
+| segment, homographie | 2,69 px | 4,65 | 6,11 | 6 % |
+
+Le recalage par frame en homographie est retenu. Le mode segment, pourtant
+demandé, ne fait pas mieux ici : l'appariement global est déjà solide (266
+correspondances en médiane, 153 au minimum sur 322 frames), donc le second saut
+ajoute du bruit au lieu d'en retirer. Il reste disponible pour les cas où la
+correspondance lointaine se dégrade, et il donne le pire cas le plus propre
+(6,11 px de max contre 11,10).
+
+Les frames de fondu, sans texture, ne donnent que quelques correspondances. Un
+garde-fou reprend la dernière transformation valide quand l'appariement descend
+sous 12 inliers. Il ne se déclenche jamais en mode frame (minimum mesuré 153
+inliers) et une fois sur 322 en mode segment, sur la dernière frame.
+
+Effet sur la position estimée, à recalage figé contre recalage retenu : 0,34
+frette de biais médian, 0,84 au p90 et 1,64 au pire, avec un maximum entre les
+frettes 4 et 8 (0,43 de médiane), là où la main passe le plus de temps.
+
+## Agrégation en fenêtres de position stable
+
+`stable_positions` fusionne les observations proches après un filtre médian sur 3
+frames : on ferme une fenêtre dès que la position s'écarte de plus de 0,75 frette
+de la médiane courante ou après un trou de plus d'une seconde. Les fenêtres plus
+courtes que 0,5 s sont absorbées par la voisine quand l'écart reste sous 1 frette,
+sinon écartées.
+
+Sur ce morceau : 36 fenêtres, durée médiane 1,67 s (0,67 à 12,0 s), support médian
+6 frames, 82 s couvertes sur les 107 s de musique. Ce qui manque correspond aux
+frames sans main fretée détectée (9 %) et aux fenêtres trop courtes.
 
 ## Chiffres
 
-Détection, 322 frames dans la fenêtre jouée :
+Détection, 322 frames : 100 % avec au moins une main, 89,8 % avec deux mains,
+91,0 % avec une observation de main fretée exploitable (293). Les 29 frames sans
+observation n'ont que la main qui pince, jamais confondue avec la main fretée
+(elle projette à `v` < −1, aucun landmark sur le manche).
+
+Bruit de l'estimation :
 
 | mesure | valeur |
 |---|---|
-| frames avec au moins une main | 322 / 322 (100 %) |
-| frames avec deux mains | 289 / 322 (89,8 %) |
-| frames avec une observation de main fretée exploitable | 293 / 322 (91,0 %) |
-| frames sans observation | 29, toutes avec la seule main qui pince |
+| écart frame à frame, médiane | 0,192 frette |
+| écart frame à frame, p90 | 1,99 frette |
+| même écart après médiane sur 3 frames | 0,046 frette (p90 1,39) |
+| dispersion par fenêtre, MAD médiane | 0,077 frette |
+| dispersion par fenêtre, MAD p90 | 0,258 frette |
+| fenêtres sous 0,5 frette | 97,2 % |
+| fenêtres sous 1 frette | 100 % |
 
-Stabilité de la position estimée (dérive compensée) :
+Résolution du repère, écart entre deux frettes consécutives dans l'image : 54,5 px
+du sillet à la frette 1, 51,4 de 1 à 2, 40,7 de 5 à 6, 28,8 de 12 à 13. Soit 0,02
+frette par pixel vers le sillet et 0,035 vers la frette 12. Le rapport entre les
+deux extrémités (1,89) est presque celui de la loi physique (1,99), donc l'échelle
+images est quasi constante à 1,5 px/mm : le manche est presque parallèle au plan
+image. Le bruit de 0,19 frette vient donc de la détection de main (une dizaine de
+pixels de tremblement sur les landmarks), pas de la géométrie.
 
-| mesure | valeur |
-|---|---|
-| écart frame à frame, médiane | 0,226 frette |
-| écart frame à frame, p90 | 2,02 frette |
-| même écart après médiane sur 3 frames | 0,052 frette (p90 1,37) |
-| dispersion intra-fenêtre 1,5 s, MAD médiane | 0,108 frette |
-| dispersion intra-fenêtre, MAD p90 | 0,494 frette |
-| fenêtres sous 0,5 frette | 89,9 % |
-| fenêtres sous 1 frette | 94,9 % |
+Correction par rapport à la v1 : la table de résolution publiée alors (76,5 puis
+28,2 px par frette) avait été calculée en passant `u_real` à l'homographie
+inverse, sans repasser par `u_strip`. Les valeurs ci-dessus sont les bonnes.
 
-Distribution des positions (bout de l'index, 0 = sillet) : min 0,41, p05 0,95,
-médiane 6,27, p95 9,46, max 11,55. 67,9 % des estimations sont à moins de 0,3
-frette d'une frette entière, ce qui est cohérent avec une main posée sur des
-positions. Positions les plus fréquentes : 7 (99 frames), 2 (50), 5 (46), 1 (24),
-ce qui décrit une pièce tenue autour de la 7e position avec des descentes en 1re
-et 2e. L'écart médian entre l'estimateur « bout de l'index » et le centroïde de
-la main est de 0,87 frette, contre 1,20 frette avec la moyenne des quatre bouts
-de doigts. Le centroïde est donc un mauvais estimateur de position, la paume
-étant masquée par le manche.
+Positions : min 0,37, p05 0,88, médiane 6,30, p95 9,69, max 11,75. 72 % des
+estimations sont à moins de 0,3 frette d'une frette entière. Les positions les plus
+fréquentes sont 7 (103 frames), 2 (50), 5 (49) et 1 (25) : une pièce tenue autour
+de la 7e position avec des descentes en 1re et 2e.
 
-Dérive caméra et effet du repère fixe :
+Coût : 322 frames à 3 fps en 18,6 s avec recalage par frame en homographie, soit
+environ 58 ms par frame, détection MediaPipe comprise.
 
-| mesure | valeur |
-|---|---|
-| dérive estimée sur la vidéo | médiane 50,9 px, max 95,9 px |
-| écart quadrilatère fixe / compensé | médiane 0,27 frette, p90 0,82, max 1,57 |
-| même écart entre 13 et 30 s | 0,83 frette médiane |
-| même écart entre 90 et 120 s | 0,13 frette médiane |
+## Livrable
 
-La caméra zoome lentement sur toute la durée. Un quadrilatère figé n'est
-utilisable que sur un plan fixe ou un clip court. Voir `position-timeline.png` :
-la position estimée et la dérive en dessous.
-
-Coût de calcul sur un Mac arm64, 1080p, 3 fps : 27 ms par frame sans
-compensation de dérive, 55 ms avec (ORB inclus), MediaPipe compté.
-
-## Format d'observation proposé
-
-`observations.example.json` est un extrait de `out/observations.json` (six
-observations consécutives vers t = 60 s, plus une frame sans observation et les
-quatre premières fenêtres). Extrait :
+`observations_porro.json`, 45 Ko, sans image ni vidéo : 286 observations par frame
+et 36 fenêtres, plus les métadonnées de calibration (ancres, résidus, points de
+contrôle, erreur absolue).
 
 ```json
 {
   "time_s": 60.0,
   "frame_index": 181,
-  "n_hands": 2,
-  "hands": [ { "...": "les deux mains détectées, pour audit" } ],
-  "position": {
-    "fret": 0.917,
-    "fret_centroid": 1.293,
-    "fret_fingertips": 1.778,
-    "fret_index_middle": 1.274,
-    "u_real": 0.10317,
-    "v": 0.857,
-    "inside_neck": true
-  },
-  "confidence": 0.9948,
-  "drift_px": 62.05,
-  "drift_inliers": 189
+  "position": { "fret": 0.917 },
+  "confidence": 0.9948
 }
 ```
 
-Le bloc `windows` du même fichier est l'agrégat directement exploitable par
-l'optimiseur : une position médiane par seconde, avec le support et la dispersion.
-
 ```json
-{ "start_s": 13.0, "end_s": 13.667, "support": 3,
-  "fret_median": 6.725, "fret_mad": 0.016, "confidence_mean": 0.989 }
+{
+  "start_s": 13.0, "end_s": 25.0, "duration_s": 12.0, "support": 35,
+  "fret_median": 6.807, "fret_mad": 0.088,
+  "fret_p10": 6.602, "fret_p90": 7.048, "confidence_mean": 0.993
+}
 ```
 
-Côté Rust, la contrainte tient en une structure, à ajouter plus tard dans
-`rust/crates/fingering` (rien n'a été modifié ici) :
+Les observations sont filtrées à `confidence` ≥ 0,5, ce qui écarte 7 frames sur
+293. Le bloc `calibration` du fichier porte le `projectivity_abc`, les ancres avec
+leur incertitude de lecture, les résidus, les points de contrôle et le champ
+`absolute_error_fret` qui résume ce qui précède.
+
+## Format côté optimiseur
+
+Les fenêtres sont la forme à consommer, une contrainte par position stable. Les
+observations par frame restent disponibles pour l'audit ou pour un alignement plus
+fin sur la grille des cellules.
 
 ```rust
 pub struct HandObservation {
-    pub time_s: f64,      // temps de l'attaque, sur la grille des cellules
-    pub fret: f32,        // frette décimale estimée, 0.0 = sillet
-    pub confidence: f32,  // 0..1, score de détection déjà filtré
-    pub spread_fret: f32, // dispersion des bouts de doigts dans la fenêtre
+    pub time_s: f64,
+    pub fret: f32,       // frette décimale estimée, 0.0 = sillet
+    pub confidence: f32, // 0..1, détection déjà filtrée
+}
+
+pub struct HandWindow {
+    pub start_s: f64,
+    pub end_s: f64,
+    pub support: u32,      // nombre de frames
+    pub fret_median: f32,
+    pub fret_mad: f32,     // dispersion intra-fenêtre
+    pub confidence_mean: f32,
 }
 ```
 
-Utilisation prévue dans la programmation dynamique : la position de main `p`
-appartient à `0..=19` à chaque attaque. L'observation ne doit pas décider des
-cordes ou des frettes des notes, elle pénalise seulement l'écart entre `p` et
-`fret`, par exemple `cost = -lambda * confidence * exp(-(p - fret)^2 / (2*sigma^2))`
-avec `sigma` autour de 1,5 et `lambda` calé sur le coût de déplacement de main
-déjà prévu. Un `confidence < 0,5` ou un écart supérieur à 2 frettes devrait être
-ignoré plutôt que pénalisé.
+Intégration prévue dans la programmation dynamique de `crates/fingering` : à
+chaque attaque, la position `p` appartient à `0..=19`. Une fenêtre ne décide pas
+des cordes ni des frettes des notes, elle pèse seulement sur `p`, par exemple
+`cost = -lambda * confidence * exp(-(p - fret_median)^2 / (2 * sigma^2))` avec
+`sigma` autour de 1,5 et `lambda` calé sur le coût de déplacement de main déjà
+prévu. Un `confidence_mean` sous 0,5 ou un écart supérieur à 2 frettes devrait
+être ignoré plutôt que pénalisé.
 
-## Limites
+Le champ `spread_fret` proposé en v1 n'est pas émis : la dispersion est portée par
+`fret_mad` et `fret_p10`/`fret_p90` de la fenêtre, ce qui est plus lisible.
 
-- **Numérotation absolue.** Le sillet est identifié à la main (bande d'os épaisse
-  à la jonction manche/tête, mécaniques au-delà) et la première frette détectée
-  est la frette 1, les écarts entre pics étant réguliers depuis le sillet. Tout
-  le numéro absolu tient sur ces deux points, soit ± 1 frette. L'ajustement
-  absorbe la position exacte du sillet, pas un mauvais choix de frette.
-- **Occlusions.** La main fretée manque dans 9 % des frames, toujours quand seule
-  la main qui pince est vue. La main qui pince n'est jamais confondue avec elle
-  (`v` < -1, aucun landmark sur la manche), donc l'erreur est une observation
-  manquante, pas une frette fausse.
-- **Angle et paume cachée.** La caméra est face à la guitariste, le manche vu à
-  environ 45°. La paume et le poignet sont derrière le manche, d'où l'écart de
-  0,87 frette entre centroïde et bout de l'index. Le bout de l'index reste un
-  proxy, faux quand un barré ou un démanché déplace la main sans bouger l'index
-  de la frette basse.
-- **Flou et mouvement.** À 3 fps, un démanché peut se produire entre deux frames,
-  et le p90 de l'écart frame à frame vaut 2 frettes. Ce n'est pas du bruit à
-  filtrer dans tous les cas, c'est parfois un vrai changement de position. Un
-  lissage médian sur 3 frames ramène la médiane à 0,05 frette mais écrase les
-  transitions.
-- **Dérive caméra.** 96 px sur la durée, soit 1,6 frette si le repère est figé.
-  Le recalage affine par le fond corrige, mais il suppose que la guitare ne bouge
-  pas par rapport au fond. Vérifié à t = 18 s et t = 40 s (accord à 0,4 px entre
-  un recalage sur le fond et un recalage sur la guitare seule), moins net à
-  t = 60 s (16 px d'écart).
-- **Une seule caméra.** Aucune information de profondeur, donc aucun moyen de
-  savoir quel doigt appuie. On mesure une position de main, pas un doigté.
-- **Une frame n'est pas une note.** L'estimation est par frame. La correspondance
-  avec les attaques doit venir de la transcription (grille des cellules), elle
-  n'est pas faite ici.
+## Limites restantes
+
+- **Convention de jonction.** Toute la numérotation absolue repose sur « une
+  classique est jointe à la frette 12 ». C'est vrai sur cet instrument, ce n'est
+  pas vérifiable sur l'image. Si c'était 13, tout se décale d'une frette.
+- **Lecture manuelle.** ± 10 px par point, soit 0,1 à 0,15 frette de répétabilité
+  sur la jonction. C'est le plancher de l'erreur absolue, et c'est aussi la seule
+  étape non reproductible sans intervention humaine.
+- **Chevalet extrapolé.** Le contrôle d'échelle le plus informatif sort du domaine
+  calibré et ne vaut qu'à ± 0,8 frette.
+- **Hypothèse de plan.** Le recalage s'appuie sur des correspondances prises
+  surtout dans le décor. L'homographie est validée à 2,51 px sur la touche, mais
+  une translation de caméra (et non un zoom ou une rotation) introduirait un écart
+  dépendant de la profondeur.
+- **Mode segment sans gain.** Mesuré, il ne fait pas mieux que le recalage par
+  frame sur ce clip. Il n'est conservé que comme repli.
+- **Occlusions.** 9 % des frames sans observation, toujours quand seule la main qui
+  pince est détectée. L'erreur est une observation manquante, pas une frette fausse.
+- **Doigté non résolu.** Le bout de l'index approche la frette basse de la
+  position, pas le doigt qui appuie. Un barré ou un démanché déplace la main sans
+  bouger cet indice, l'écart médian avec le centroïde de la main est de 0,93 frette.
+- **Pas d'alignement sur les notes.** L'estimation est par frame. La
+  correspondance avec les attaques doit venir de la transcription, elle n'est pas
+  faite ici.
+- **Couverture partielle.** Les fenêtres couvrent 82 s sur 107 s.
+- **Une seule caméra.** Aucune profondeur, donc aucun moyen de savoir quel doigt
+  appuie.
 
 ## Recommandation
 
-Continuer, en gardant l'observation comme contrainte souple.
+Continuer avec la contrainte souple, en l'état du livrable.
 
-1. Automatiser la calibration sur deux ancres au lieu d'une : le sillet, et la
-   frette 12 qui est aussi la jonction corps/manche sur une classique. Cela
-   supprime la seule lecture manuelle restante et l'incertitude de ± 1 frette.
-2. Recaler la dérive par segment, ou calibrer une frame par segment de plan fixe.
-   Un quadrilatère par clip n'est pas tenable sur une vidéo YouTube entière.
-3. Aligner les observations sur la grille des cellules de la transcription, puis
-   n'en garder qu'une par segment de position stable (les `windows` font déjà ce
-   travail à une seconde).
-4. L'utiliser en pénalité d'émission pondérée par la confiance, jamais en
-   contrainte dure, et ignorer les observations faibles.
-5. Mesurer l'effet : part des cellules où la position retenue par l'optimiseur
-   est à moins de 2 frettes de l'observation.
+1. Consommer `windows` dans la programmation dynamique, en pénalité d'émission
+   pondérée par `confidence_mean` et `fret_mad`.
+2. Aligner les fenêtres sur la grille des cellules de la transcription, puis
+   garder une contrainte par segment de position stable.
+3. Automatiser la lecture de la jonction, seule étape manuelle : elle est
+   identifiable par le point triple bord de touche / table, détectable par
+   contours, et la frette 12 lève l'ambiguïté d'échelle.
+4. Mesurer l'effet : part des cellules où la position retenue par l'optimiseur est
+   à moins de 2 frettes de `fret_median`.
 
 ## Reproduire
 
@@ -237,32 +298,52 @@ yt-dlp -f "bv*[height<=1080]+ba" --merge-output-format mp4 -o "source-thule-porr
 
 ./extract_frames.sh source-thule-porro.mp4 3 frames
 
-# calibration (une fois le quadrilatère grossier lu avec annotate_frame.py)
+# calibration : deux ancres plus points de contrôle
 .venv/bin/python calibrate_neck.py --frame frames/frame-000358.jpg --timestamp 119.0 \
-  --coarse coarse_quad.json --fret-offset 1 --out calibration.json \
+  --coarse coarse_quad.json --anchors anchors.json --out calibration.json \
   --overlay preview/calib-overlay.png
 
-.venv/bin/python detect_hands.py --start 13 --end 120 --drift-compensate \
-  --out out/observations.json
-.venv/bin/python detect_hands.py --start 13 --end 120 --out out/observations-static.json
-.venv/bin/python analyze.py --plot position-timeline.png
+# résidu de recalage, tous modes
+.venv/bin/python measure_registration.py --out out/registration.json
+
+# observations, avec les variantes utiles à la comparaison
+.venv/bin/python detect_hands.py --start 13 --end 120 --out out/observations.json
+.venv/bin/python detect_hands.py --start 13 --end 120 --drift-mode off --out out/observations-off.json
+.venv/bin/python detect_hands.py --start 13 --end 120 --drift-mode segment \
+  --drift-model homography --out out/observations-segment.json
+
+.venv/bin/python analyze.py \
+  --variants off=out/observations-off.json segment=out/observations-segment.json \
+  --plot position-timeline.png
+.venv/bin/python build_deliverable.py
+
+# comparaison avec la calibration de la v1, pour isoler l'effet de l'ancre
+git show main:spikes/video-hands/calibration.json > out/calibration-v1.json
+.venv/bin/python detect_hands.py --calibration out/calibration-v1.json \
+  --drift-mode frame --drift-model affine --out out/observations-v1-affine.json
+.venv/bin/python analyze.py --variants v1=out/observations-v1-affine.json
 ```
 
 ## Fichiers
 
 | fichier | rôle |
 |---|---|
-| `neck.py` | homographie du quadrilatère, loi des frettes, redressement |
-| `calibrate_neck.py` | ajustement des frettes, écrit `calibration.json` et un overlay |
+| `neck.py` | quadrilatère du manche, homographie vers (u, v), loi des frettes |
+| `fret_detect.py` | détection des frettes dans la bande redressée, ajustement ancré ou libre |
+| `registration.py` | recalage de dérive (figé, par frame, par segment, similarité ou homographie) et résidu sur les frettes |
+| `calibrate_neck.py` | calibration à deux ancres, points de contrôle, écrit `calibration.json` |
+| `measure_registration.py` | résidu de recalage de chaque mode, écrit `out/registration.json` |
+| `detect_hands.py` | MediaPipe, sélection de la main, projection, observations et fenêtres |
+| `analyze.py` | chiffres ci-dessus et figure `position-timeline.png` |
+| `build_deliverable.py` | assemble `observations_porro.json` |
+| `annotate_frame.py` | grille de coordonnées sur une frame, pour les lectures manuelles |
 | `inspect_strip.py` | bande redressée annotée, pour régler le quadrilatère grossier |
-| `annotate_frame.py` | grille de coordonnées sur une frame, pour lire les points |
-| `detect_hands.py` | MediaPipe, sélection de la main, projection, JSON d'observations |
-| `analyze.py` | chiffres ci-dessus, comparaison fixe / compensé, figure |
-| `extract_frames.sh` | frames + horodatages exacts |
-| `calibration.json` | quadrilatère et loi des frettes retenus, avec les notes de lecture |
+| `extract_frames.sh` | frames plus horodatages exacts |
+| `anchors.json` | ancres et points de contrôle lus à la main |
 | `coarse_quad.json` | quadrilatère manuel de départ |
-| `observations.example.json` | extrait de sortie |
-| `position-timeline.png` | position estimée et dérive au cours du temps |
+| `calibration.json` | calibration retenue, avec ses résidus et ses contrôles |
+| `observations_porro.json` | livrable pour l'optimiseur |
+| `position-timeline.png` | position estimée, fenêtres stables et dérive |
 
 Sont ignorés par git : la vidéo, `frames/`, `out/`, `preview/`, `.venv/` et
 `models/`.
