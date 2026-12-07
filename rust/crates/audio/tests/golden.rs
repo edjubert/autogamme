@@ -100,6 +100,31 @@ fn meter_click_three_is_three() {
 }
 
 #[test]
+fn beats_click_subdiv_stay_at_120() {
+    // Clics toutes les 0,25 s, accents toutes les 0,5 s : le beat est à 120 BPM,
+    // pas à 240. C'est le cas qui faisait verrouiller le suivi sur la subdivision.
+    let samples = load("click_subdiv.wav");
+    let analysis = analyse_rhythm(&samples, RATE).expect("analyse rythmique");
+    assert_eq!(analysis.meter, 4);
+    assert!(
+        (analysis.bpm - 120.0).abs() < 5.0,
+        "bpm {} au lieu de ~120",
+        analysis.bpm
+    );
+    assert!(
+        (38..=42).contains(&analysis.beats.len()),
+        "nombre de beats inattendu : {}",
+        analysis.beats.len()
+    );
+    for interval in analysis.beats.windows(2).map(|pair| pair[1] - pair[0]) {
+        assert!(
+            (interval - 0.5).abs() <= 0.05,
+            "intervalle de {interval} s au lieu de 0,5 s"
+        );
+    }
+}
+
+#[test]
 fn analyse_rhythm_matches_wrappers() {
     for (name, expected_meter) in [("click_120.wav", 4_u8), ("click_three.wav", 3)] {
         let samples = load(name);

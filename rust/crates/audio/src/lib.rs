@@ -10,6 +10,12 @@
 //! backtracking). Seuils identiques au moteur Python : moins de 2 s d'audio,
 //! audio silencieux ou moins de 4 beats détectés donnent `None`.
 //!
+//! Correction d'octave rythmique : après l'autocorrélation, les niveaux ÷3, ÷2,
+//! ×1, ×2 et ×3 de la période candidate sont suivis séparément et l'on retient
+//! celui dont les beats captent le plus d'énergie d'onsets, pondéré par une loi
+//! a priori resserrée autour de 110 BPM. Sans cela, une musique à subdivision
+//! régulière (clics à 240 sous un tempo de 120) verrouille sur la subdivision.
+//!
 //! Écarts assumés avec librosa : ni l'enveloppe d'onsets ni les noyaux du suivi
 //! dynamique ne sont reproduits au coefficient près. Sur les clics de test
 //! (0,499 s réels entre deux clics), le tempo estime 120,1 BPM ; les beats
@@ -59,6 +65,15 @@ const PRIOR_STD_OCTAVES: f64 = 1.0;
 
 /// Rigidité de la pénalité de transition du suivi dynamique.
 const TIGHTNESS: f64 = 100.0;
+
+/// Niveaux d'octave testés autour de la période issue de l'autocorrélation.
+const OCTAVE_LEVELS: [f64; 5] = [1.0 / 3.0, 0.5, 1.0, 2.0, 3.0];
+
+/// Tempo privilégié lors du choix d'octave (BPM).
+const OCTAVE_PRIOR_BPM: f64 = 110.0;
+
+/// Largeur (en octaves) de la loi a priori du choix d'octave.
+const OCTAVE_PRIOR_STD_OCTAVES: f64 = 0.6;
 
 /// Décode un fichier audio en mono f32 au taux demandé.
 pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>> {
@@ -173,7 +188,7 @@ fn resample_linear(samples: &[f32], source: u32, target: u32) -> Vec<f32> {
 pub struct RhythmAnalysis {
     /// Instants des beats détectés, en secondes.
     pub beats: Vec<f64>,
-    /// Tempo estimé, en BPM, déduit de la période de la grille de beats.
+    /// Tempo estimé, en BPM, déduit de l'intervalle moyen de la grille de beats.
     pub bpm: f64,
     /// Nombre de temps par mesure estimé (2, 3 ou 4).
     pub meter: u8,
@@ -186,13 +201,17 @@ pub struct RhythmAnalysis {
 pub fn analyse_rhythm(samples: &[f32], sample_rate: u32) -> Option<RhythmAnalysis> {
     let analysis = analyse(samples, sample_rate)?;
     let frames_per_second = sample_rate as f64 / HOP as f64;
+    let beats: Vec<f64> = analysis
+        .beats
+        .iter()
+        .map(|frame| *frame as f64 / frames_per_second)
+        .collect();
+    // Le tempo décrit la grille effectivement retournée, pas seulement la
+    // période de l'autocorrélation (les beats tombent sur des trames entières).
+    let bpm = grid_bpm(&beats).unwrap_or(60.0 * frames_per_second / analysis.period);
     Some(RhythmAnalysis {
-        beats: analysis
-            .beats
-            .iter()
-            .map(|frame| *frame as f64 / frames_per_second)
-            .collect(),
-        bpm: 60.0 * frames_per_second / analysis.period,
+        beats,
+        bpm,
         meter: estimate_meter(&analysis.onset, &analysis.beats),
     })
 }
@@ -289,11 +308,8 @@ fn analyse(samples: &[f32], sample_rate: u32) -> Option<Analysis> {
     }
 
     let period = estimate_period(&onset, sample_rate)?;
-    let local = smooth(&onset, period);
-    let beats = trim_beats(track_beats(&local, period), &local);
-    if beats.len() < MIN_BEATS {
-        return None;
-    }
+    let frames_per_second = sample_rate as f64 / HOP as f64;
+    let (beats, period) = choose_level(&onset, period, frames_per_second)?;
     Some(Analysis {
         onset,
         beats,
@@ -339,6 +355,14 @@ fn onset_strength(samples: &[f32]) -> Vec<f32> {
         }
         onset.push(flux);
     }
+    // Normalisation du même ordre que le score local (max 1, kernel de somme 1)
+    // pour que les poids de transition du suivi dynamique restent comparables.
+    let strongest = onset.iter().copied().fold(0.0_f32, f32::max);
+    if strongest > 0.0 {
+        for value in &mut onset {
+            *value /= strongest;
+        }
+    }
     onset
 }
 
@@ -380,8 +404,8 @@ impl SpectralFlux {
             self.buffer[index] = Complex32::new(value * self.window[index], 0.0);
         }
         self.fft.process(&mut self.buffer);
-        for bin in 0..out.len() {
-            out[bin] = self.buffer[bin].norm();
+        for (bin, value) in out.iter_mut().enumerate() {
+            *value = self.buffer[bin].norm();
         }
     }
 }
@@ -440,7 +464,60 @@ fn estimate_period(onset: &[f32], sample_rate: u32) -> Option<f64> {
     }
 }
 
-/// Lissage gaussien de l'enveloppe d'onsets (score local).
+/// Choisit le niveau d'octave rythmique (moitié, double, tiers, triple de la
+/// période estimée) qui capte le plus d'énergie d'onsets, pondéré par une loi a
+/// priori resserrée autour de 110 BPM pour éviter la montée à 240 BPM.
+fn choose_level(onset: &[f32], base: f64, frames_per_second: f64) -> Option<(Vec<usize>, f64)> {
+    let shortest = frames_per_second * 60.0 / MAX_BPM;
+    let longest = frames_per_second * 60.0 / MIN_BPM;
+    let mut best: Option<(f64, Vec<usize>, f64)> = None;
+    for factor in OCTAVE_LEVELS {
+        let period = base * factor;
+        if period < shortest || period > longest {
+            continue;
+        }
+        let local = smooth(onset, period);
+        let beats = trim_beats(track_beats(&local, period), &local);
+        if beats.len() < MIN_BEATS {
+            continue;
+        }
+        let capture = capture_score(onset, &beats);
+        if capture <= 0.0 {
+            continue;
+        }
+        let bpm = 60.0 * frames_per_second / period;
+        let prior =
+            (-0.5 * ((bpm / OCTAVE_PRIOR_BPM).log2() / OCTAVE_PRIOR_STD_OCTAVES).powi(2)).exp();
+        let score = capture * prior;
+        if best
+            .as_ref()
+            .is_none_or(|(best_score, _, _)| score > *best_score)
+        {
+            best = Some((score, beats, period));
+        }
+    }
+    best.map(|(_, beats, period)| (beats, period))
+}
+
+/// Énergie d'onsets moyenne capturée par les beats (maximum sur ±1 trame pour
+/// absorber l'arrondi des positions en trames entières).
+fn capture_score(onset: &[f32], beats: &[usize]) -> f64 {
+    if beats.is_empty() {
+        return 0.0;
+    }
+    let total: f64 = beats
+        .iter()
+        .map(|beat| {
+            let start = beat.saturating_sub(1);
+            let end = (beat + 2).min(onset.len());
+            onset[start..end].iter().copied().fold(0.0_f32, f32::max) as f64
+        })
+        .sum();
+    total / beats.len() as f64
+}
+
+/// Lissage gaussien de l'enveloppe d'onsets (score local), d'amplitude comparable
+/// à celle de l'enveloppe : le noyau est normalisé pour sommer à 1.
 fn smooth(onset: &[f32], period: f64) -> Vec<f32> {
     let sigma = (period / 8.0).max(0.5);
     let radius = (period / 2.0).round().max(1.0) as isize;
@@ -449,8 +526,12 @@ fn smooth(onset: &[f32], period: f64) -> Vec<f32> {
         let distance = offset as f64 / sigma;
         kernel.push((-0.5 * distance * distance).exp());
     }
+    let total: f64 = kernel.iter().sum();
+    for weight in &mut kernel {
+        *weight /= total;
+    }
     let mut out = vec![0.0_f32; onset.len()];
-    for index in 0..onset.len() {
+    for (index, slot) in out.iter_mut().enumerate() {
         let mut sum = 0.0_f64;
         for (tap, weight) in kernel.iter().enumerate() {
             let position = index as isize + tap as isize - radius;
@@ -459,7 +540,7 @@ fn smooth(onset: &[f32], period: f64) -> Vec<f32> {
             }
             sum += *weight * onset[position as usize] as f64;
         }
-        out[index] = sum as f32;
+        *slot = sum as f32;
     }
     out
 }
@@ -536,6 +617,18 @@ fn trim_beats(beats: Vec<usize>, local: &[f32]) -> Vec<usize> {
     }
 }
 
+/// Tempo moyen d'une grille de beats (BPM), None si elle est dégénérée.
+fn grid_bpm(beats: &[f64]) -> Option<f64> {
+    if beats.len() < 2 {
+        return None;
+    }
+    let span = beats[beats.len() - 1] - beats[0];
+    if span <= 0.0 {
+        return None;
+    }
+    Some(60.0 * (beats.len() - 1) as f64 / span)
+}
+
 fn mean(values: &[f64]) -> f64 {
     if values.is_empty() {
         return 0.0;
@@ -585,5 +678,92 @@ mod tests {
             strongest.abs_diff(expected) <= 2,
             "{strongest} vs {expected}"
         );
+    }
+
+    /// Trames par seconde à 22050 Hz.
+    fn frames_per_second() -> f64 {
+        22_050.0 / HOP as f64
+    }
+
+    /// Période de référence : 120 BPM à 22050 Hz (21,53 trames).
+    fn reference_period() -> f64 {
+        frames_per_second() * 60.0 / 120.0
+    }
+
+    /// Enveloppe d'onsets synthétique : impulsions espacées de `spacing` trames,
+    /// d'amplitudes cycliques `heights`.
+    fn spike_envelope(length: usize, spacing: f64, heights: &[f32]) -> Vec<f32> {
+        let mut onset = vec![0.0_f32; length];
+        let mut position = 0.0_f64;
+        let mut index = 0;
+        while (position.round() as usize) < length {
+            onset[position.round() as usize] = heights[index % heights.len()];
+            index += 1;
+            position += spacing;
+        }
+        onset
+    }
+
+    /// Le niveau choisi doit être celui de 21,53 trames (120 BPM).
+    fn assert_chosen_level(base: f64, spacing: f64, heights: &[f32], label: &str) {
+        let onset = spike_envelope(900, spacing, heights);
+        let (beats, period) =
+            choose_level(&onset, base, frames_per_second()).expect("niveau choisi");
+        let target = reference_period();
+        assert!(
+            (period - target).abs() < 0.6,
+            "{label} : période {period} au lieu de {target}"
+        );
+        let mut intervals: Vec<f64> = beats
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]) as f64)
+            .collect();
+        assert!(intervals.len() >= 8, "{label} : {} beats", beats.len());
+        intervals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let median = intervals[intervals.len() / 2];
+        assert!(
+            (median - target).abs() < 1.5,
+            "{label} : intervalle médian {median} au lieu de {target}"
+        );
+    }
+
+    #[test]
+    fn octave_level_kept_at_unity() {
+        // Clics à 120 BPM : la période de l'autocorrélation est déjà bonne.
+        let target = reference_period();
+        assert_chosen_level(target, target, &[1.0], "niveau ×1");
+    }
+
+    #[test]
+    fn octave_level_doubled_on_subdivision() {
+        // Clics à 240 BPM accentués toutes les deux impulsions : le tempo est 120.
+        let target = reference_period();
+        assert_chosen_level(
+            target / 2.0,
+            target / 2.0,
+            &[1.0, 0.4],
+            "niveau ×2 accentué",
+        );
+        // Sans accent, la loi a priori évite quand même de monter à 240 BPM.
+        assert_chosen_level(target / 2.0, target / 2.0, &[1.0], "niveau ×2 uniforme");
+    }
+
+    #[test]
+    fn octave_level_halved_when_base_is_slow() {
+        // Autocorrélation sur une période deux fois trop longue (60 BPM).
+        let target = reference_period();
+        assert_chosen_level(target * 2.0, target, &[1.0], "niveau ÷2");
+    }
+
+    #[test]
+    fn octave_level_third_when_base_is_three_times_slower() {
+        let target = reference_period();
+        assert_chosen_level(target * 3.0, target, &[1.0], "niveau ÷3");
+    }
+
+    #[test]
+    fn octave_level_tripled_when_base_is_three_times_faster() {
+        let target = reference_period();
+        assert_chosen_level(target / 3.0, target, &[1.0], "niveau ×3");
     }
 }
