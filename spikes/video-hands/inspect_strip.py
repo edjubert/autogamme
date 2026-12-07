@@ -17,8 +17,8 @@ import json
 import cv2
 import numpy as np
 
+import fret_detect
 import neck
-from calibrate_neck import column_profile, find_peaks
 
 STRIP_W = 1600
 STRIP_H = 240
@@ -45,7 +45,9 @@ def main() -> None:
     l_channel = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(l_channel)
     strip = cv2.cvtColor(cv2.merge([l_channel, a_channel, b_channel]), cv2.COLOR_LAB2BGR)
 
-    peaks = find_peaks(column_profile(strip), args.min_distance, args.rel_threshold)
+    peaks = fret_detect.find_peaks(
+        fret_detect.column_profile(strip), args.min_distance, args.rel_threshold
+    )
     u = peaks / (STRIP_W - 1)
     print(f"{len(u)} pics")
     print("u_strip :", np.round(u, 3).tolist())
