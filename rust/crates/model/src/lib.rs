@@ -180,10 +180,13 @@ pub fn read_midi(path: &Path) -> Result<Vec<MidiNote>> {
                     tempo_us = tempo.as_int() as f64;
                 }
                 midly::TrackEventKind::Midi { channel, message } => match message {
+                    // Un NoteOn de vélocité 0 vaut un NoteOff (encodage courant,
+                    // notamment celui de pretty_midi).
                     midly::MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
                         active.insert((channel.as_int(), key.as_int()), seconds);
                     }
-                    midly::MidiMessage::NoteOff { key, .. } => {
+                    midly::MidiMessage::NoteOn { key, .. }
+                    | midly::MidiMessage::NoteOff { key, .. } => {
                         if let Some(start) = active.remove(&(channel.as_int(), key.as_int())) {
                             notes.push(MidiNote { start, end: seconds, pitch: key.as_int() as i32 });
                         }
@@ -298,6 +301,16 @@ mod tests {
         let grid = Grid::uniform(0.125);
         assert_eq!(grid.cell_for_time(0.3), 2);
         assert_eq!(grid.time_for_cell(2), 0.25);
+    }
+
+    #[test]
+    fn reads_notes_closed_by_zero_velocity() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/tiny.mid");
+        let notes = read_midi(&path).expect("tiny.mid lisible");
+        assert_eq!(notes.len(), 6);
+        assert_eq!(notes[0].pitch, 40);
+        assert!(notes[0].start.abs() < 1e-6);
     }
 
     #[test]
