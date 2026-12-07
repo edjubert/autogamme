@@ -33,6 +33,9 @@ pub struct Chapter {
     pub title: String,
     pub start: f64,
     pub end: f64,
+    /// Chemin absolu du JPEG du chapitre, seulement avec `--thumbnails`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
 }
 
 impl Metadata {
@@ -57,6 +60,7 @@ impl Metadata {
                 title: self.chapter_title(item, position),
                 start,
                 end,
+                thumbnail: None,
             });
             previous_end = end;
         }
@@ -239,6 +243,38 @@ mod tests {
                 "{\"index\":3,\"title\":\"Variations\",\"start\":400.0,\"end\":502.5}]"
             )
         );
+    }
+
+    #[test]
+    fn json_without_thumbnails_keeps_the_previous_shape() {
+        let chapters = metadata(FIXTURE).chapters();
+        let json = to_json_array(&chapters).unwrap();
+        assert!(!json.contains("thumbnail"), "{json}");
+        assert!(json.contains(r#""end":260.5},"#), "{json}");
+    }
+
+    #[test]
+    fn json_adds_thumbnail_only_on_the_chapters_that_have_one() {
+        let mut chapters = metadata(FIXTURE).chapters();
+        chapters[1].thumbnail = Some("/tmp/vignettes/2.jpg".to_string());
+        let json: Value = serde_json::from_str(&to_json_array(&chapters).unwrap()).unwrap();
+        assert_eq!(
+            json[1],
+            serde_json::json!({
+                "index": 2,
+                "title": "Thème principal",
+                "start": 260.5,
+                "end": 400.0,
+                "thumbnail": "/tmp/vignettes/2.jpg",
+            })
+        );
+        assert!(json[0].get("thumbnail").is_none(), "{json}");
+        assert!(json[2].get("thumbnail").is_none(), "{json}");
+        assert_eq!(
+            chapters[1].to_json()["thumbnail"],
+            Value::String("/tmp/vignettes/2.jpg".to_string())
+        );
+        assert!(chapters[0].to_json().get("thumbnail").is_none());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! CLI auto_sheet : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
 
 mod chapters;
+mod thumbnails;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -79,6 +80,9 @@ struct Cli {
     /// Transcrit seulement ce chapitre (numéroté à partir de 1)
     #[arg(long, value_name = "N")]
     chapter: Option<usize>,
+    /// Écrit une vignette JPEG par chapitre dans ce dossier, avec --chapters
+    #[arg(long, value_name = "DIR")]
+    thumbnails: Option<PathBuf>,
     /// Autorise le téléchargement de la vidéo entière si la section échoue
     #[arg(long)]
     allow_full_download: bool,
@@ -112,7 +116,7 @@ fn main() -> Result<()> {
             .source
             .as_deref()
             .context("source requise (URL ou fichier audio)")?;
-        return list_chapters(source);
+        return list_chapters(source, cli.thumbnails.as_deref());
     }
     if let Some(directory) = cli.render_tab.as_deref() {
         return render_tab(directory);
@@ -144,6 +148,9 @@ fn validate_args(cli: &Cli) -> Result<()> {
     if cli.chapters && (cli.rerender.is_some() || cli.render_tab.is_some()) {
         bail!("--chapters ne s'applique pas à --rerender ni à --render-tab");
     }
+    if cli.thumbnails.is_some() && !cli.chapters {
+        bail!("--thumbnails requiert --chapters");
+    }
     if cli.chapter.is_some() {
         if cli.source.is_none() {
             bail!("--chapter requiert une source (URL YouTube)");
@@ -156,11 +163,19 @@ fn validate_args(cli: &Cli) -> Result<()> {
 }
 
 /// Imprime les chapitres de l'URL en tableau JSON sur stdout.
-fn list_chapters(source: &str) -> Result<()> {
+///
+/// Avec un dossier de vignettes, chaque chapitre gagne son JPEG. Un flux vidéo
+/// indisponible laisse les chapitres sans vignette, avec un avertissement.
+fn list_chapters(source: &str, thumbnails_dir: Option<&Path>) -> Result<()> {
     if !is_url(source) {
         bail!("--chapters attend une URL YouTube, pas un fichier local");
     }
-    let found = chapters::fetch_chapters(source)?;
+    let mut found = chapters::fetch_chapters(source)?;
+    if let Some(directory) = thumbnails_dir {
+        if let Err(error) = thumbnails::attach(&mut found, directory, source) {
+            eprintln!("Vignettes indisponibles : {error:#}");
+        }
+    }
     println!("{}", chapters::to_json_array(&found)?);
     Ok(())
 }
@@ -1117,6 +1132,28 @@ mod tests {
         ]);
         let error = validate_args(&parsed).unwrap_err().to_string();
         assert!(error.contains("incompatibles"), "{error}");
+    }
+
+    #[test]
+    fn thumbnails_flag_requires_chapters() {
+        let parsed = cli(&[
+            "auto-sheet",
+            "--chapters",
+            "https://youtu.be/x",
+            "--thumbnails",
+            "vignettes",
+        ]);
+        assert_eq!(parsed.thumbnails.as_deref(), Some(Path::new("vignettes")));
+        assert!(validate_args(&parsed).is_ok());
+
+        let alone = cli(&[
+            "auto-sheet",
+            "https://youtu.be/x",
+            "--thumbnails",
+            "vignettes",
+        ]);
+        let error = validate_args(&alone).unwrap_err().to_string();
+        assert!(error.contains("--thumbnails requiert --chapters"), "{error}");
     }
 
     #[test]
