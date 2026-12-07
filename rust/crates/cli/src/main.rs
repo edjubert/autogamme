@@ -5,7 +5,9 @@ mod chapters;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use auto_sheet_audio::analyse_rhythm;
@@ -64,6 +66,9 @@ struct Cli {
     /// Transcrit seulement ce chapitre (numéroté à partir de 1)
     #[arg(long, value_name = "N")]
     chapter: Option<usize>,
+    /// Autorise le téléchargement de la vidéo entière si la section échoue
+    #[arg(long)]
+    allow_full_download: bool,
 }
 
 fn main() -> Result<()> {
@@ -100,6 +105,7 @@ fn main() -> Result<()> {
         cli.title.as_deref(),
         fingering,
         cli.chapter,
+        cli.allow_full_download,
     )
 }
 
@@ -193,6 +199,7 @@ fn generate(
     title_override: Option<&str>,
     fingering: bool,
     chapter_index: Option<usize>,
+    allow_full_download: bool,
 ) -> Result<()> {
     let is_url = is_url(source);
     if chapter_index.is_some() && !is_url {
@@ -205,7 +212,7 @@ fn generate(
                 Some(index) => {
                     let found = chapters::fetch_chapters(source)?;
                     let chapter = chapters::select(&found, index)?;
-                    let audio = download_section(source, &staging, &chapter)?;
+                    let audio = download_section(source, &staging, &chapter, allow_full_download)?;
                     let title = title_override
                         .map(str::to_string)
                         .unwrap_or_else(|| chapter.title.clone());
@@ -338,8 +345,17 @@ fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
     Ok(audio)
 }
 
-/// Télécharge la section du chapitre, avec repli vidéo complète + découpe ffmpeg.
-fn download_section(url: &str, directory: &Path, chapter: &Chapter) -> Result<PathBuf> {
+/// Récupère l'audio du chapitre sans télécharger la vidéo entière.
+///
+/// 1. section lue à distance par ffmpeg sur l'URL du flux audio,
+/// 2. sinon `yt-dlp --download-sections`,
+/// 3. sinon téléchargement complet, uniquement avec `--allow-full-download`.
+fn download_section(
+    url: &str,
+    directory: &Path,
+    chapter: &Chapter,
+    allow_full_download: bool,
+) -> Result<PathBuf> {
     let span = chapter.end - chapter.start;
     if span <= 0.0 {
         bail!(
@@ -350,7 +366,130 @@ fn download_section(url: &str, directory: &Path, chapter: &Chapter) -> Result<Pa
         );
     }
     let audio = directory.join("audio.wav");
-    let template = directory.join("audio.%(ext)s");
+    match extract_stream_section(url, &audio, chapter) {
+        Ok(()) => return Ok(audio),
+        Err(error) => eprintln!("Section directe indisponible : {error:#}"),
+    }
+    match download_sections(url, &audio, chapter) {
+        Ok(()) => return Ok(audio),
+        Err(error) => eprintln!("Section via yt-dlp indisponible : {error:#}"),
+    }
+    if !allow_full_download {
+        bail!(
+            "chapitre {} ({:.1} s → {:.1} s) : section impossible à extraire sans télécharger \
+             toute la vidéo ; relancer avec --allow-full-download pour l'autoriser",
+            chapter.index,
+            chapter.start,
+            chapter.end
+        );
+    }
+    eprintln!("Repli demandé : téléchargement de la vidéo entière puis découpe ffmpeg.");
+    let full_dir = directory.join("full");
+    fs::create_dir_all(&full_dir)?;
+    let full = download_audio(url, &full_dir)?;
+    cut_audio(&full, &audio, chapter.start, chapter.end)?;
+    if !duration_matches(&audio, span) {
+        bail!(
+            "découpe de {} inattendue : {} s au lieu de {} s",
+            audio.display(),
+            probe_duration(&audio).unwrap_or(f64::NAN),
+            round1(span)
+        );
+    }
+    Ok(audio)
+}
+
+/// Extrait la section en lisant le flux audio à distance avec ffmpeg.
+fn extract_stream_section(url: &str, output: &Path, chapter: &Chapter) -> Result<()> {
+    let span = chapter.end - chapter.start;
+    let mut last_error: Option<String> = None;
+    for stream in &audio_stream_urls(url)? {
+        match ffmpeg_section(stream, output, chapter.start, span) {
+            Ok(()) if duration_matches(output, span) => return Ok(()),
+            Ok(()) => {
+                last_error = Some(format!(
+                    "durée de {} s au lieu de {} s",
+                    probe_duration(output).unwrap_or(f64::NAN),
+                    round1(span)
+                ));
+            }
+            Err(error) => last_error = Some(format!("{error:#}")),
+        }
+        fs::remove_file(output).ok();
+    }
+    bail!(
+        "{}",
+        last_error.unwrap_or_else(|| "aucun flux audio".to_string())
+    )
+}
+
+/// URL des flux audio de la vidéo, HLS d'abord.
+///
+/// ffmpeg saute directement au segment utile dans une playlist HLS, alors
+/// qu'un flux DASH se lit depuis le début, et YouTube bride alors le débit :
+/// 202 s d'audio mettent 4 min au lieu de 10 s.
+fn audio_stream_urls(url: &str) -> Result<Vec<String>> {
+    let output = Command::new("yt-dlp")
+        .args(["-f", "bestaudio[protocol*=m3u8]/bestaudio", "-g", url])
+        .output()
+        .context("yt-dlp introuvable (brew install yt-dlp)")?;
+    if !output.status.success() {
+        bail!("yt-dlp n'a pas résolu le flux audio ({})", output.status);
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let urls: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("http"))
+        .map(str::to_string)
+        .collect();
+    if urls.is_empty() {
+        bail!("yt-dlp n'a renvoyé aucune URL de flux audio");
+    }
+    Ok(urls)
+}
+
+/// Découpe [start, start + span] d'un flux distant avec ffmpeg.
+fn ffmpeg_section(stream: &str, output: &Path, start: f64, span: f64) -> Result<()> {
+    let mut child = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(["-ss", &format_seconds(start), "-t", &format_seconds(span)])
+        .arg("-i")
+        .arg(stream)
+        .args(["-vn", "-ac", "1", "-ar", "22050"])
+        .arg(output)
+        .spawn()
+        .context("ffmpeg introuvable (brew install ffmpeg)")?;
+    match wait_with_timeout(&mut child, SECTION_TIMEOUT)? {
+        Some(true) if output.is_file() => Ok(()),
+        Some(_) => bail!("ffmpeg n'a pas produit {}", output.display()),
+        None => bail!(
+            "ffmpeg interrompu après {} s de lecture du flux",
+            SECTION_TIMEOUT.as_secs()
+        ),
+    }
+}
+
+/// Attend un processus enfant, en le tuant au-delà du délai imparti.
+fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<Option<bool>> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status.success()));
+        }
+        if started.elapsed() >= timeout {
+            child.kill().ok();
+            child.wait().ok();
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Extrait la section avec `yt-dlp --download-sections`.
+fn download_sections(url: &str, audio: &Path, chapter: &Chapter) -> Result<()> {
+    let span = chapter.end - chapter.start;
+    let template = audio.with_file_name("audio.%(ext)s");
     let section = format!(
         "*{}-{}",
         format_seconds(chapter.start),
@@ -372,28 +511,23 @@ fn download_section(url: &str, directory: &Path, chapter: &Chapter) -> Result<Pa
             url,
         ])
         .status()
-        .context("yt-dlp introuvable (brew install yt-dlp)")?
-        .success();
-    // yt-dlp coupe au segment le plus proche, parfois avant le début demandé :
-    // une section trop longue décalerait les temps de la tablature.
-    if status && audio.is_file() && duration_matches(&audio, span) {
-        return Ok(audio);
+        .context("yt-dlp introuvable (brew install yt-dlp)")?;
+    if !status.success() {
+        bail!("yt-dlp a échoué ({status})");
     }
-    eprintln!("Section {section} inutilisable : repli sur la vidéo complète puis découpe ffmpeg.");
-    fs::remove_file(&audio).ok();
-    let full_dir = directory.join("full");
-    fs::create_dir_all(&full_dir)?;
-    let full = download_audio(url, &full_dir)?;
-    cut_audio(&full, &audio, chapter.start, chapter.end)?;
-    if !duration_matches(&audio, span) {
+    if !audio.is_file() {
+        bail!("yt-dlp n'a produit aucune piste");
+    }
+    if !duration_matches(audio, span) {
+        let found = probe_duration(audio).unwrap_or(f64::NAN);
+        fs::remove_file(audio).ok();
         bail!(
-            "découpe de {} inattendue : {} s au lieu de {} s",
-            audio.display(),
-            probe_duration(&audio).unwrap_or(f64::NAN),
+            "section de {} s au lieu de {} s : la coupe ne tombe pas sur le début du chapitre",
+            found,
             round1(span)
         );
     }
-    Ok(audio)
+    Ok(())
 }
 
 /// Durée d'un fichier audio lue par ffprobe.
@@ -418,6 +552,9 @@ fn probe_duration(path: &Path) -> Option<f64> {
 
 /// Tolérance sur la durée d'une section, en secondes.
 const SECTION_TOLERANCE: f64 = 0.5;
+
+/// Garde-fou sur la lecture d'un flux distant par ffmpeg.
+const SECTION_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn duration_matches(path: &Path, expected: f64) -> bool {
     match probe_duration(path) {
@@ -901,6 +1038,7 @@ mod tests {
             None,
             true,
             Some(1),
+            false,
         )
         .unwrap_err()
         .to_string();
