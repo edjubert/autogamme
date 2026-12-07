@@ -1,7 +1,9 @@
-# auto_sheet
+# Autogamme
 
-Transcrire une vidéo YouTube de guitare classique en partition (MusicXML) et en
-tablature ASCII, en local.
+Autogamme (anciennement `auto_sheet`) transcrit une vidéo YouTube de guitare
+classique en partition (MusicXML) et en tablature, en local. Projet personnel,
+sans objectif de commercialisation ; les noms internes des paquets et binaires
+restent `auto_sheet` pour l'instant.
 
 Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → MusicXML + tablature`.
 
