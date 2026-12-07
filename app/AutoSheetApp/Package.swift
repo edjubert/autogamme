@@ -19,7 +19,7 @@ let package = Package(
             path: ".",
             // Le dossier de ressources vit à côté du code (Resources/alphaTab),
             // d'où une racine de cible élargie au paquet.
-            exclude: ["Info.plist", "Tests", "scripts"],
+            exclude: ["Info.plist", "AppIcon.icns", "Tests", "scripts"],
             sources: ["Sources/AutoSheetApp"],
             resources: [
                 // Page alphaTab, moteur minifié, police de gravure et soundfont :

@@ -19,6 +19,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/AutoSheetApp" "$APP/Contents/MacOS/AutoSheetApp"
 cp Info.plist "$APP/Contents/Info.plist"
+cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 # Ressources du paquet (page alphaTab, police, soundfont) : Bundle.module les
 # cherche dans Contents/Resources du bundle de l'app.

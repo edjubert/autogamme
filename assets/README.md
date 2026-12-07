@@ -12,6 +12,12 @@ lisible à 64 px.
 - `logo.png`, `logo_icon.png`, `logo_tile.png` : exports PNG (1000×320,
   1024×1024, 1024×1024).
 - `logo_icon_64.png` : contrôle de lisibilité en petit.
+- `logo_appicon_macos.svg` et `logo_appicon_macos.png` : master et aperçu de
+  l'icône macOS (marge transparente, carré arrondi de 824 sur 1024).
+- `logo_appicon_ios.svg` et `logo_appicon_ios.png` : master et aperçu de
+  l'icône iOS (plein cadre, sans canal alpha, le système applique le masque).
+- `generer_icones.sh` : régénère `app/AutoSheetApp/AppIcon.icns` et
+  `app/AutoSheetAppiOS/Resources/Assets.xcassets/AppIcon.appiconset`.
 
 ## Propositions (`proposals/`)
 
