@@ -1,83 +1,17 @@
 //! Tests d'intégration du crate tab : comparaison aux fixtures d'or produites
 //! par le moteur Python (src/auto_sheet/tab.py).
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
-use auto_sheet_tab::{assign_string_fret, estimate_cell_duration, extract_notes, render_ascii};
+use auto_sheet_tab::{
+    assign_string_fret, build_cells, estimate_cell_duration, extract_notes, render_ascii,
+};
 
 const KOYUNBABA: [i32; 6] = [38, 45, 50, 57, 62, 65];
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
-
-/// Notes d'une fixture MIDI, lues par `auto_sheet_model::read_midi`.
-///
-/// tiny.mid termine ses notes par un NoteOn de vélocité 0 (encodage de
-/// pretty_midi), que `read_midi` ignore : il retourne une liste vide sur cette
-/// fixture. Repli local en attendant le correctif du crate model.
-fn fixture_notes() -> Vec<MidiNote> {
-    let path = fixtures().join("tiny.mid");
-    let notes = read_midi(&path).expect("lecture de tiny.mid");
-    if notes.is_empty() {
-        read_midi_zero_velocity_off(&path)
-    } else {
-        notes
-    }
-}
-
-/// Lecture MIDI de repli : ferme aussi les notes sur NoteOn de vélocité 0.
-fn read_midi_zero_velocity_off(path: &Path) -> Vec<MidiNote> {
-    let data = std::fs::read(path).expect("octets MIDI");
-    let smf = midly::Smf::parse(&data).expect("MIDI illisible");
-    let ticks_per_beat = match smf.header.timing {
-        midly::Timing::Metrical(ticks) => ticks.as_int() as f64,
-        midly::Timing::Timecode(fps, sub) => (fps.as_f32() * sub as f32) as f64,
-    };
-    let mut notes = Vec::new();
-    let mut tempo_us = 500_000.0_f64;
-    for track in &smf.tracks {
-        let mut ticks = 0.0_f64;
-        let mut active: BTreeMap<(u8, u8), f64> = BTreeMap::new();
-        for event in track {
-            ticks += event.delta.as_int() as f64;
-            let seconds = ticks / ticks_per_beat * (tempo_us / 1_000_000.0);
-            match event.kind {
-                midly::TrackEventKind::Meta(midly::MetaMessage::Tempo(tempo)) => {
-                    tempo_us = tempo.as_int() as f64;
-                }
-                midly::TrackEventKind::Midi { channel, message } => {
-                    let channel = channel.as_int();
-                    match message {
-                        midly::MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
-                            active.insert((channel, key.as_int()), seconds);
-                        }
-                        midly::MidiMessage::NoteOn { key, .. }
-                        | midly::MidiMessage::NoteOff { key, .. } => {
-                            if let Some(start) = active.remove(&(channel, key.as_int())) {
-                                notes.push(MidiNote {
-                                    start,
-                                    end: seconds,
-                                    pitch: key.as_int() as i32,
-                                });
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    notes.sort_by(|a, b| {
-        a.start
-            .partial_cmp(&b.start)
-            .unwrap()
-            .then(a.pitch.cmp(&b.pitch))
-    });
-    notes
 }
 
 fn midi_note(start: f64, end: f64, pitch: i32) -> MidiNote {
@@ -98,7 +32,7 @@ fn tab_note(cell: i64, pitch: i32, string: usize, fret: i32) -> TabNote {
 
 #[test]
 fn golden_tiny_midi_matches_expected_tab() {
-    let midi = fixture_notes();
+    let midi = read_midi(&fixtures().join("tiny.mid")).expect("lecture de tiny.mid");
     let grid = Grid::uniform(0.125);
     let notes = extract_notes(&midi, &STANDARD_TUNING, &grid);
     let rendered = render_ascii(&notes, &STANDARD_TUNING, Some(4), grid.tempo_bpm(None));
@@ -108,7 +42,7 @@ fn golden_tiny_midi_matches_expected_tab() {
 
 #[test]
 fn golden_tiny_midi_is_six_open_strings() {
-    let midi = fixture_notes();
+    let midi = read_midi(&fixtures().join("tiny.mid")).expect("lecture de tiny.mid");
     let grid = Grid::uniform(0.125);
     let notes = extract_notes(&midi, &STANDARD_TUNING, &grid);
     let placement: Vec<(i64, i32, usize, i32)> = notes
@@ -174,6 +108,28 @@ fn four_note_chord_uses_four_distinct_strings() {
     strings.dedup();
     assert_eq!(strings.len(), notes.len());
     assert!(notes.iter().all(|note| note.cell == 0));
+}
+
+#[test]
+fn build_cells_groups_notes_by_cell() {
+    let single = read_midi(&fixtures().join("tiny.mid")).expect("lecture de tiny.mid");
+    let notes = extract_notes(&single, &STANDARD_TUNING, &Grid::uniform(0.125));
+    let cells = build_cells(&notes);
+    let keys: Vec<i64> = cells.keys().copied().collect();
+    assert_eq!(keys, [0, 4, 8, 12, 16, 20]);
+    assert!(cells.values().all(|in_cell| in_cell.len() == 1));
+
+    // Un accord : une seule case, notes de la plus aiguë à la plus grave.
+    let chord = vec![
+        midi_note(0.0, 0.5, 64),
+        midi_note(0.0, 0.5, 67),
+        midi_note(0.0, 0.5, 71),
+    ];
+    let notes = extract_notes(&chord, &STANDARD_TUNING, &Grid::uniform(0.25));
+    let cells = build_cells(&notes);
+    assert_eq!(cells.len(), 1);
+    let pitches: Vec<i32> = cells[&0].iter().map(|note| note.pitch).collect();
+    assert_eq!(pitches, [71, 67, 64]);
 }
 
 #[test]

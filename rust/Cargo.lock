@@ -132,7 +132,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "auto-sheet-model",
- "midly",
 ]
 
 [[package]]

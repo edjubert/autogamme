@@ -7,6 +7,7 @@
 //!   qu'une hauteur par (case, hauteur), attribue les cordes des aigus vers les
 //!   graves, ramène les cases négatives à 0, trie par (case, hauteur décroissante).
 //! - estimate_cell_duration : pulsation par autocorrélation des attaques.
+//! - build_cells : regroupement des notes par case de la grille.
 //! - render_ascii : 48 cases par ligne, une ligne par corde (aiguë en haut),
 //!   en-tête "# accordage E A D G B e, mesure 4/4 estimée, tempo médian ~120 BPM,
 //!   une case = double croche", ◇ devant les harmoniques, largeur de case 4 si
@@ -39,15 +40,10 @@ pub fn pitch_name(pitch: i32) -> &'static str {
 ///
 /// La corde aiguë s'écrit en minuscule quand c'est un mi ("e"), convention des
 /// tablatures ASCII.
-pub fn tuning_names(tuning: &Tuning) -> Vec<String> {
-    let mut names: Vec<String> = tuning
-        .iter()
-        .map(|pitch| pitch_name(*pitch).to_string())
-        .collect();
-    if let Some(last) = names.last_mut() {
-        if last == "E" {
-            *last = "e".to_string();
-        }
+pub fn tuning_names(tuning: &Tuning) -> [String; 6] {
+    let mut names = tuning.map(|pitch| pitch_name(pitch).to_string());
+    if names[5] == "E" {
+        names[5] = "e".to_string();
     }
     names
 }
@@ -160,6 +156,15 @@ pub fn extract_notes(midi: &[MidiNote], tuning: &Tuning, grid: &Grid) -> Vec<Tab
     notes
 }
 
+/// Regroupe les notes par case de la grille, dans l'ordre de `notes`.
+pub fn build_cells(notes: &[TabNote]) -> BTreeMap<i64, Vec<&TabNote>> {
+    let mut cells: BTreeMap<i64, Vec<&TabNote>> = BTreeMap::new();
+    for note in notes {
+        cells.entry(note.cell).or_default().push(note);
+    }
+    cells
+}
+
 /// Rend la tablature ASCII, une case par double croche.
 ///
 /// `tempo_bpm` n'apparaît dans l'en-tête que s'il est fini et strictement
@@ -174,8 +179,9 @@ pub fn render_ascii(
     if notes.is_empty() {
         return "Aucune note détectée.\n".to_string();
     }
+    let cells = build_cells(notes);
     let names = tuning_names(tuning);
-    let max_cell = notes.iter().map(|note| note.cell).max().unwrap_or(0);
+    let max_cell = cells.keys().next_back().copied().unwrap_or(0);
     // Une case de 4 caractères quand des harmoniques sont présentes (◇N).
     let width = if notes.iter().any(|note| note.harmonic) {
         4
@@ -199,13 +205,16 @@ pub fn render_ascii(
             let mut row = format!("{}|", names[string]);
             for cell in start..end {
                 // Une corde ne porte qu'une note par case : la frette la plus haute.
-                let on_string = notes
-                    .iter()
-                    .filter(|note| note.cell == cell && note.string == string)
-                    .fold(None::<&TabNote>, |best, note| match best {
-                        Some(previous) if previous.fret >= note.fret => Some(previous),
-                        _ => Some(note),
-                    });
+                let on_string = cells.get(&cell).and_then(|in_cell| {
+                    in_cell
+                        .iter()
+                        .copied()
+                        .filter(|note| note.string == string)
+                        .fold(None::<&TabNote>, |best, note| match best {
+                            Some(previous) if previous.fret >= note.fret => Some(previous),
+                            _ => Some(note),
+                        })
+                });
                 match on_string {
                     Some(note) => {
                         let label = if note.harmonic {
