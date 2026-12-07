@@ -8,15 +8,14 @@ let infoPlist = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let package = Package(
     name: "AutoSheetApp",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        // Modèles, document de tablature et géométrie partagés avec l'app iOS.
+        .package(path: "../../packages/AutoSheetCore"),
+    ],
     targets: [
-        // Modèle et logique d'édition du document de tablature, sans UI.
-        .target(
-            name: "TabEditing",
-            path: "Sources/TabEditing"
-        ),
         .executableTarget(
             name: "AutoSheetApp",
-            dependencies: ["TabEditing"],
+            dependencies: [.product(name: "AutoSheetCore", package: "AutoSheetCore")],
             path: "Sources/AutoSheetApp",
             linkerSettings: [
                 // Inclut le motif d'accès au micro dans l'exécutable SwiftPM.
@@ -26,10 +25,15 @@ let package = Package(
                 ], .when(platforms: [.macOS])),
             ]
         ),
+        // Vérifie que les modèles partagés restent lisibles depuis l'app :
+        // manifeste du CLI, historique encodé en dates ISO 8601.
         .testTarget(
-            name: "TabEditingTests",
-            dependencies: ["TabEditing"],
-            path: "Tests/TabEditingTests"
+            name: "AutoSheetAppTests",
+            dependencies: [
+                "AutoSheetApp",
+                .product(name: "AutoSheetCore", package: "AutoSheetCore"),
+            ],
+            path: "Tests/AutoSheetAppTests"
         ),
     ]
 )

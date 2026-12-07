@@ -1,5 +1,5 @@
+import AutoSheetCore
 import SwiftUI
-import TabEditing
 
 /// Position dans la grille : une case et une corde.
 struct TabCursor: Equatable, Hashable {

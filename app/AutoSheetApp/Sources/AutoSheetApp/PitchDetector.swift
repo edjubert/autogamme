@@ -1,5 +1,6 @@
 import AVFoundation
 import Accelerate
+import AutoSheetCore
 import Combine
 import Foundation
 

@@ -1,5 +1,5 @@
+import AutoSheetCore
 import SwiftUI
-import TabEditing
 
 /// Édition directe de la tablature : rendu Canvas natif, sélection au clic,
 /// saisie au clavier, glisser-déposer et menu contextuel. L'enregistrement
