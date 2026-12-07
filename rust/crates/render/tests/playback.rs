@@ -86,3 +86,22 @@ fn playback_extends_short_notes_to_sixty_percent_of_the_cell() -> Result<()> {
     std::fs::remove_file(&out).ok();
     Ok(())
 }
+
+#[test]
+fn overlapping_same_pitch_notes_are_clipped() -> Result<()> {
+    use auto_sheet_model::{TabNote, Tuning};
+    let grid = Grid::uniform(0.25);
+    let tuning: Tuning = [40, 45, 50, 55, 59, 64];
+    let notes = vec![
+        TabNote { start: 0.0, end: 0.40, pitch: 40, string: 0, fret: 0, cell: 0, harmonic: false },
+        TabNote { start: 0.25, end: 0.65, pitch: 40, string: 0, fret: 0, cell: 1, harmonic: false },
+    ];
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("clip.mid");
+    auto_sheet_render::write_playback_midi(&notes, &grid, &tuning, &path)?;
+    let played = read_midi(&path)?;
+    let mut sorted = played.clone();
+    sorted.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap());
+    assert!(sorted[0].end <= sorted[1].start - 0.009);
+    Ok(())
+}

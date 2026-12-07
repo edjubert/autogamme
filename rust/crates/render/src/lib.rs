@@ -63,8 +63,10 @@ pub fn write_playback_midi(
     let ticks_per_second = TICKS_PER_BEAT as f64 * bpm / 60.0;
     let tempo_us = (60_000_000.0 / bpm).round().clamp(1.0, u32::MAX as f64) as u32;
 
-    // (tick, ordre, hauteur) : à tick égal les note off passent avant les note on.
-    let mut events: Vec<(u64, u8, u8)> = Vec::with_capacity(notes.len() * 2);
+    // Notes jouées, avec raccourcissement des chevauchements de même hauteur :
+    // un synthé ignore un note on tant que la note précédente de même hauteur
+    // n'est pas relâchée, ce qui faisait disparaître des notes rapides.
+    let mut played: Vec<(u8, f64, f64)> = Vec::with_capacity(notes.len());
     for note in notes {
         let Some(open) = tuning.get(note.string) else {
             continue;
@@ -77,12 +79,28 @@ pub fn write_playback_midi(
         let end = note
             .end
             .max(cell_start + (cell_end - cell_start) * MIN_CELL_FRACTION);
-        let start_tick = (cell_start * ticks_per_second).round().max(0.0) as u64;
+        played.push((pitch as u8, cell_start.max(0.0), end));
+    }
+    played.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap()));
+    for index in 0..played.len().saturating_sub(1) {
+        if played[index].0 != played[index + 1].0 {
+            continue;
+        }
+        let limit = played[index + 1].1 - 0.01;
+        if played[index].2 > limit {
+            played[index].2 = (played[index].1 + 0.005).max(limit);
+        }
+    }
+
+    // (tick, ordre, hauteur) : à tick égal les note off passent avant les note on.
+    let mut events: Vec<(u64, u8, u8)> = Vec::with_capacity(played.len() * 2);
+    for (pitch, start, end) in played {
+        let start_tick = (start * ticks_per_second).round().max(0.0) as u64;
         let end_tick = (end * ticks_per_second)
             .round()
             .max(start_tick as f64 + 1.0) as u64;
-        events.push((start_tick, 1, pitch as u8));
-        events.push((end_tick, 0, pitch as u8));
+        events.push((start_tick, 1, pitch));
+        events.push((end_tick, 0, pitch));
     }
     events.sort_unstable();
 

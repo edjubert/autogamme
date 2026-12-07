@@ -127,6 +127,7 @@ dependencies = [
  "printpdf",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
