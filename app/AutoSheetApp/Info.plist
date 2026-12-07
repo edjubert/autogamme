@@ -28,5 +28,93 @@
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>auto_sheet a besoin du micro pour l'accordeur.</string>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp3</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 3</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp3</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp4</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 4</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp4</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp5</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 5</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp5</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gpx</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 6</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gpx</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.autosheet.guitar-pro.gp7</string>
+            <key>UTTypeDescription</key>
+            <string>Tablature Guitar Pro 7</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gp7</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HistoryView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var guitarPro: GuitarProOpener
     let favoritesOnly: Bool
 
     private var items: [Generation] {
@@ -45,5 +46,13 @@ struct HistoryView: View {
             }
         }
         .navigationTitle(favoritesOnly ? "Favoris" : "Historique")
+        .toolbar {
+            Button {
+                guitarPro.isImporting = true
+            } label: {
+                Label("Ouvrir un fichier Guitar Pro…", systemImage: "guitars")
+            }
+            .help("Afficher une tablature Guitar Pro (gp3, gp4, gp5, gpx, gp7) en lecture seule")
+        }
     }
 }

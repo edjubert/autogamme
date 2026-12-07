@@ -16,7 +16,16 @@ let package = Package(
         .executableTarget(
             name: "AutoSheetApp",
             dependencies: [.product(name: "AutoSheetCore", package: "AutoSheetCore")],
-            path: "Sources/AutoSheetApp",
+            path: ".",
+            // Le dossier de ressources vit à côté du code (Resources/alphaTab),
+            // d'où une racine de cible élargie au paquet.
+            exclude: ["Info.plist", "Tests", "scripts"],
+            sources: ["Sources/AutoSheetApp"],
+            resources: [
+                // Page alphaTab, moteur minifié, police de gravure et soundfont :
+                // servis à la WKWebView par un WKURLSchemeHandler local.
+                .copy("Resources/alphaTab"),
+            ],
             linkerSettings: [
                 // Inclut le motif d'accès au micro dans l'exécutable SwiftPM.
                 .unsafeFlags([

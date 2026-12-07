@@ -20,6 +20,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/AutoSheetApp" "$APP/Contents/MacOS/AutoSheetApp"
 cp Info.plist "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
+# Ressources du paquet (page alphaTab, police, soundfont) : Bundle.module les
+# cherche dans Contents/Resources du bundle de l'app.
+for bundle in .build/"$CONFIG"/*.bundle; do
+    [ -e "$bundle" ] || continue
+    cp -R "$bundle" "$APP/Contents/Resources/"
+done
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
 
 echo "Bundle prêt : $(pwd)/$APP"
