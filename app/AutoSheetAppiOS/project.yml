@@ -1,0 +1,68 @@
+name: AutoSheetAppiOS
+
+options:
+  bundleIdPrefix: com.autosheet
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  AutoSheetCore:
+    path: ../../packages/AutoSheetCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  AutoSheetAppiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/AutoSheetAppiOS
+    dependencies:
+      - package: AutoSheetCore
+        product: AutoSheetCore
+    settings:
+      base:
+        PRODUCT_NAME: AutoSheetAppiOS
+        PRODUCT_BUNDLE_IDENTIFIER: com.autosheet.appios
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+    scheme:
+      testTargets:
+        - AutoSheetAppiOSTests
+        - AutoSheetAppiOSUITests
+
+  AutoSheetAppiOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/AutoSheetAppiOSTests
+      - path: Tests/Shared
+    dependencies:
+      - target: AutoSheetAppiOS
+      - package: AutoSheetCore
+        product: AutoSheetCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.autosheet.appios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/AutoSheetAppiOS.app/AutoSheetAppiOS
+        BUNDLE_LOADER: $(TEST_HOST)
+
+  AutoSheetAppiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/AutoSheetAppiOSUITests
+      - path: Tests/Shared
+    dependencies:
+      - target: AutoSheetAppiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.autosheet.appios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: AutoSheetAppiOS
