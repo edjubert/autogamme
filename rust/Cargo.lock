@@ -109,6 +109,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "auto-sheet-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "auto-sheet-fingering",
+ "auto-sheet-model",
+ "auto-sheet-tab",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "auto-sheet-model"
 version = "0.1.0"
 dependencies = [

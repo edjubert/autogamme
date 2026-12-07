@@ -8,6 +8,7 @@ members = [
     "crates/audio",
     "crates/transcribe",
     "crates/fingering",
+    "crates/mcp",
     "crates/cli",
 ]
 
