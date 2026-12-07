@@ -68,6 +68,21 @@ final class ImportFlowUITests: XCTestCase {
 
         back.tap()
 
+        // Repli Fichiers : le sélecteur de documents s'ouvre depuis l'onglet
+        // Importer, puis se referme sans rien choisir.
+        app.tabBars.buttons["Importer"].tap()
+        app.buttons["pickFile"].tap()
+        let cancel = app.buttons["Annuler"].firstMatch
+        let documents = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+        let pickerOpened = cancel.waitForExistence(timeout: 15)
+            || documents.wait(for: .runningForeground, timeout: 5)
+        XCTAssertTrue(pickerOpened, "le sélecteur de documents ne s'ouvre pas")
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            documents.buttons["Annuler"].firstMatch.tap()
+        }
+
         app.tabBars.buttons["Accordeur"].tap()
         XCTAssertTrue(app.navigationBars["Accordeur"].waitForExistence(timeout: 10))
         allowMicrophoneIfNeeded()

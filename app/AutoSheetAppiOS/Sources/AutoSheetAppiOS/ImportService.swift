@@ -112,7 +112,7 @@ final class ImportService: ObservableObject {
             try manifestData.write(
                 to: staging.appendingPathComponent("manifest.json"), options: .atomic
             )
-            let destination = try Self.reserveDirectory(in: root, title: manifest.title)
+            let destination = ScoreFolder.reserve(in: root, title: manifest.title)
             try FileManager.default.moveItem(at: staging, to: destination)
             incoming = nil
             phase = .finished(manifest.title)
@@ -154,55 +154,10 @@ final class ImportService: ObservableObject {
         }
     }
 
-    /// Dossier cible, dérivé du titre et horodaté pour rester unique.
-    static func reserveDirectory(in root: URL, title: String) throws -> URL {
-        let slug = folderSlug(title)
-        let stamp = DateFormatter.folderStamp.string(from: Date())
-        var candidate = root.appendingPathComponent("\(slug)-\(stamp)", isDirectory: true)
-        var suffix = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = root.appendingPathComponent("\(slug)-\(stamp)-\(suffix)", isDirectory: true)
-            suffix += 1
-        }
-        return candidate
-    }
-
-    /// « Koyunbaba op. 19 » devient `koyunbaba-op-19`.
-    static func folderSlug(_ title: String) -> String {
-        let folded = title
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-            .lowercased()
-        var slug = ""
-        var lastWasDash = false
-        for character in folded {
-            if character.isASCII, character.isLetter || character.isNumber {
-                slug.append(character)
-                lastWasDash = false
-            } else if !lastWasDash, !slug.isEmpty {
-                slug.append("-")
-                lastWasDash = true
-            }
-            if slug.count >= 40 { break }
-        }
-        while slug.hasSuffix("-") {
-            slug.removeLast()
-        }
-        return slug.isEmpty ? "morceau" : slug
-    }
-
     private static func displayMessage(for error: Error) -> String {
         if let localized = error as? LocalizedError, let message = localized.errorDescription {
             return message
         }
         return "Import impossible. \(error.localizedDescription)"
     }
-}
-
-private extension DateFormatter {
-    static let folderStamp: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter
-    }()
 }

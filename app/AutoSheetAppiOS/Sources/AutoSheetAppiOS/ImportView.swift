@@ -1,17 +1,34 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Écran 2 : réception d'un morceau depuis l'app macOS.
+/// Écran 2 : réception d'un morceau depuis l'app macOS, par QR code, par
+/// adresse locale ou par archive `.autosheet`.
 struct ImportView: View {
     @EnvironmentObject private var imports: ImportService
+    @EnvironmentObject private var bundleImports: BundleImportService
 
     @State private var serverURL = ""
     @State private var token = ""
     @State private var isScanning = false
+    @State private var isPickingFile = false
     @State private var fieldError: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button {
+                        isPickingFile = true
+                    } label: {
+                        Label("Importer une archive .autosheet", systemImage: "doc.zipper")
+                    }
+                    .accessibilityIdentifier("pickFile")
+                } header: {
+                    Text("Archive")
+                } footer: {
+                    Text("Archive reçue par AirDrop ou déposée dans Fichiers. Le fichier s'ouvre aussi directement depuis Fichiers ou Mail.")
+                }
+
                 Section("QR code") {
                     Button {
                         isScanning = true
@@ -48,6 +65,7 @@ struct ImportView: View {
 
                 Section("État") {
                     status
+                    bundleStatus
                     if imports.isRunning {
                         Button("Annuler", role: .destructive) {
                             imports.cancel()
@@ -59,6 +77,24 @@ struct ImportView: View {
             .fullScreenCover(isPresented: $isScanning) {
                 scannerSheet
             }
+            .fileImporter(
+                isPresented: $isPickingFile,
+                allowedContentTypes: [ScoreBundleArchive.contentType, .zip],
+                allowsMultipleSelection: false
+            ) { result in
+                handlePickedFile(result)
+            }
+        }
+    }
+
+    private func handlePickedFile(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            fieldError = nil
+            bundleImports.begin(url)
+        case .failure(let error):
+            fieldError = error.localizedDescription
         }
     }
 
@@ -97,6 +133,25 @@ struct ImportView: View {
             }
         case .finished(let title):
             Label("« \(title) » importé", systemImage: "checkmark.circle")
+                .foregroundStyle(.green)
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private var bundleStatus: some View {
+        switch bundleImports.phase {
+        case .idle:
+            EmptyView()
+        case .importing(let name):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Import de « \(name) »…")
+                ProgressView()
+            }
+        case .finished(let title):
+            Label("« \(title) » importé depuis l'archive", systemImage: "checkmark.circle")
                 .foregroundStyle(.green)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")

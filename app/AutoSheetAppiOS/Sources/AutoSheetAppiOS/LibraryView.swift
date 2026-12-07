@@ -4,6 +4,7 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var imports: ImportService
+    @EnvironmentObject private var bundleImports: BundleImportService
 
     var body: some View {
         NavigationStack {
@@ -11,6 +12,11 @@ struct LibraryView: View {
                 if imports.phase != .idle {
                     Section {
                         banner
+                    }
+                }
+                if bundleImports.phase != .idle {
+                    Section {
+                        archiveBanner
                     }
                 }
                 if library.scores.isEmpty {
@@ -50,10 +56,8 @@ struct LibraryView: View {
                     library.reload()
                 }
             }
-            .onChange(of: imports.phase) { _, phase in
-                if case .finished = phase {
-                    library.reload()
-                }
+            .onAppear {
+                library.reload()
             }
         }
     }
@@ -93,6 +97,26 @@ struct LibraryView: View {
             }
         case .finished(let title):
             Label("« \(title) » importé", systemImage: "checkmark.circle")
+                .foregroundStyle(.green)
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private var archiveBanner: some View {
+        switch bundleImports.phase {
+        case .idle:
+            EmptyView()
+        case .importing(let name):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Import de « \(name) »…")
+                    .font(.callout)
+                ProgressView()
+            }
+        case .finished(let title):
+            Label("« \(title) » importé depuis l'archive", systemImage: "checkmark.circle")
                 .foregroundStyle(.green)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")
