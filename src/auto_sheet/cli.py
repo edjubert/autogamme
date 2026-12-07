@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 PRODUCT_NAMES = {
-    "transcription.mid", "partition.musicxml", "tablature.tab",
+    "transcription.mid", "lecture.mid", "partition.musicxml", "tablature.tab",
     "partition.svg", "tablature.pdf", "manifest.json",
 }
 
@@ -100,6 +100,7 @@ def _stage(
     directory: Path,
 ) -> tuple[list[Path], Path, Path]:
     from .download import download_audio, fetch_title
+    from .playback import write_playback_midi
     from .render import musicxml_to_svg
     from .score import midi_to_musicxml
     from .tab import extract_notes, render_tab
@@ -130,6 +131,8 @@ def _stage(
     xml = midi_to_musicxml(midi, directory / "partition.musicxml", title=title, bpm=bpm)
     tab = directory / "tablature.tab"
     tab.write_text(render_tab(notes, cell_duration), encoding="utf-8")
+    # MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
+    playback = write_playback_midi(midi, directory / "lecture.mid")
     try:
         svg = musicxml_to_svg(xml, directory / "partition.svg")
     except Exception as exc:
@@ -150,6 +153,7 @@ def _stage(
         "files": {
             "audio": audio.name,
             "midi": midi.name,
+            "playback": playback.name,
             "musicxml": xml.name,
             "tab": tab.name,
             "svg": svg.name if svg else None,
@@ -161,7 +165,7 @@ def _stage(
     }
     manifest_path = directory / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    artifacts = [path for path in (audio, midi, xml, svg, tab, tab_pdf) if path is not None]
+    artifacts = [path for path in (audio, midi, playback, xml, svg, tab, tab_pdf) if path is not None]
     return artifacts, manifest_path, audio
 
 

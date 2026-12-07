@@ -166,7 +166,10 @@ struct DetailView: View {
             tablature = Tablature(text: text)
         }
         assets = DisplayAssets(generationID: generation.id, svg: existingFile(files.svg), pdf: pdf, tablature: tablature)
-        player.load(audioURL: existingFile(files.audio), midiURL: existingFile(files.midi))
+        player.load(
+            audioURL: existingFile(files.audio),
+            midiURL: existingFile(files.playback) ?? existingFile(files.midi)
+        )
     }
 
     private func existingFile(_ name: String?) -> URL? {

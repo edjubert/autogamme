@@ -40,6 +40,8 @@ Produits dans le dossier de sortie :
 - `partition.svg` : rendu vectoriel de la partition (Verovio), affiché dans l'app
 - `tablature.pdf` : tablature en PDF (reportlab), affichée dans l'app
 - `tablature.tab` : tablature ASCII (repli), accordage standard
+- `lecture.mid` : MIDI de lecture dérivé de la partition écrite (hauteur =
+  corde à vide + frette, temps quantifiés sur la grille de la tablature)
 - `manifest.json` : métadonnées lues par l'app (titre, fichiers, `cellMs`, `bpm`, `noteCount`)
 
 ## Tests
@@ -57,9 +59,10 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
 - Détail d'une génération : Partition (SVG rendu par Verovio, affiché dans une
   WKWebView), Tablature (PDF rendu par reportlab, affiché via PDFKit, avec
   repli sur l'ASCII et curseur de lecture), Les deux, Manche (à venir).
-- Lecture : AVAudioPlayer sur la piste d'origine ou AVMIDIPlayer sur le MIDI
-  transcrit (synthé par défaut, son « bip »), au choix dans la barre de lecture,
-  avec slider et curseur synchronisé sur la tablature.
+- Lecture : AVAudioPlayer sur la piste d'origine ou AVMIDIPlayer sur
+  `lecture.mid`, le MIDI dérivé de la partition écrite (synthé par défaut,
+  son « bip »), au choix dans la barre de lecture, avec slider et curseur
+  synchronisé sur la tablature.
 - Accordeur : AVAudioEngine + FFT (vDSP), accordages personnalisés avec la
   liste des morceaux qui les utilisent.
 - Données : `~/Library/Application Support/auto_sheet/` (history.json,

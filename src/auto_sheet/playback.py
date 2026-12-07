@@ -1,0 +1,35 @@
+"""MIDI de lecture dérivé de la partition écrite (cordes/frettes + accordage).
+
+Contrairement à transcription.mid (sortie brute du modèle audio), ce fichier
+reproduit exactement la tablature affichée : chaque note est replacée sur la
+grille de cases, et sa hauteur vaut hauteur de corde à vide + frette.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pretty_midi
+
+from .tab import TUNING, extract_notes
+
+GUITAR_PROGRAM = 24  # guitare classique (nylon), programme General MIDI
+VELOCITY = 80
+
+
+def write_playback_midi(midi_path: Path, out_path: Path) -> Path:
+    """Écrit un MIDI de lecture fidèle à la tablature, à partir d'un MIDI source."""
+    notes, cell_duration = extract_notes(midi_path)
+    bpm = 60.0 / (cell_duration * 4)
+    playback = pretty_midi.PrettyMIDI(initial_tempo=bpm)
+    guitar = pretty_midi.Instrument(program=GUITAR_PROGRAM, name="guitare")
+    for note in notes:
+        pitch = TUNING[note.string] + note.fret
+        start = round(note.start / cell_duration) * cell_duration
+        end = max(note.end, start + cell_duration * 0.6)
+        guitar.notes.append(
+            pretty_midi.Note(velocity=VELOCITY, pitch=pitch, start=start, end=end)
+        )
+    playback.instruments.append(guitar)
+    playback.write(str(out_path))
+    return out_path

@@ -20,6 +20,7 @@ class TabNote:
     pitch: int
     string: int  # index dans TUNING, 0 = Mi grave
     fret: int
+    end: float = 0.0
 
 
 def assign_string_fret(
@@ -78,20 +79,26 @@ def extract_notes(midi_path: Path) -> tuple[list[TabNote], float]:
     midi = pretty_midi.PrettyMIDI(str(midi_path))
     raw = [note for inst in midi.instruments if not inst.is_drum for note in inst.notes]
     cell_duration = compute_cell_duration([note.start for note in raw])
-    by_cell: dict[int, dict[int, float]] = {}
+    by_cell: dict[int, dict[int, tuple[float, float]]] = {}
     for note in raw:
         pitches = by_cell.setdefault(round(note.start / cell_duration), {})
-        pitches[note.pitch] = min(note.start, pitches.get(note.pitch, note.start))
+        existing = pitches.get(note.pitch)
+        pitches[note.pitch] = (
+            (min(note.start, existing[0]), max(note.end, existing[1]))
+            if existing
+            else (note.start, note.end)
+        )
     notes: list[TabNote] = []
     for pitches in by_cell.values():
         used_strings: set[int] = set()
         # Les notes les plus aiguës occupent d'abord les cordes qu'elles peuvent atteindre.
         for pitch in sorted(pitches, reverse=True):
+            start, end = pitches[pitch]
             placed = assign_string_fret(pitch, used_strings=used_strings)
             if placed is not None:
                 string, fret = placed
                 used_strings.add(string)
-                notes.append(TabNote(start=pitches[pitch], pitch=pitch, string=string, fret=fret))
+                notes.append(TabNote(start=start, pitch=pitch, string=string, fret=fret, end=end))
     notes.sort(key=lambda note: (note.start, note.pitch))
     return notes, cell_duration
 

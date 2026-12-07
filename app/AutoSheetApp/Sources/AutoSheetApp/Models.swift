@@ -37,13 +37,15 @@ enum NoteName {
 struct ManifestFiles: Codable {
     var audio: String
     var midi: String
+    /// MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
+    var playback: String?
     var musicxml: String
     var tab: String
     var svg: String?
     var tabPdf: String?
 
     var requiredNames: [String] { [audio, midi, musicxml, tab] }
-    var names: [String] { requiredNames + [svg, tabPdf].compactMap { $0 } }
+    var names: [String] { requiredNames + [playback, svg, tabPdf].compactMap { $0 } }
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.

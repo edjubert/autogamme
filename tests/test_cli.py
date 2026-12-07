@@ -65,6 +65,7 @@ def test_local_source_in_output_and_failed_retry(monkeypatch, tmp_path: Path):
     assert data["files"] == {
         "audio": source.name,
         "midi": "transcription.mid",
+        "playback": "lecture.mid",
         "musicxml": "partition.musicxml",
         "tab": "tablature.tab",
         "svg": None,
