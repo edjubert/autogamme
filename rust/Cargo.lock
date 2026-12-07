@@ -122,6 +122,8 @@ dependencies = [
  "auto-sheet-tab",
  "midly",
  "printpdf",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
