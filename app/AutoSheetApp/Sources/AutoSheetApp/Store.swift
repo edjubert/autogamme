@@ -19,10 +19,10 @@ final class Store: ObservableObject {
     }
     @Published private(set) var chapters: [Chapter] = []
     @Published private(set) var isLoadingChapters = false
-    @Published private(set) var chaptersNote: String?
-    /// Chapitre retenu pour la prochaine génération, nil pour tout le morceau.
-    @Published var selectedChapterIndex: Int?
+    /// Chapitres retenus pour la prochaine génération.
+    @Published var chapterSelection = ChapterSelection()
     @Published private(set) var isGenerating = false
+    @Published private(set) var generationProgress: GenerationProgress?
     @Published private(set) var generationError: String?
     @Published private(set) var isRerendering = false
     @Published private(set) var tuningError: String?
@@ -203,75 +203,128 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Liste les chapitres de l'URL saisie. Un échec laisse la liste vide et un
-    /// message discret : la génération du morceau entier reste disponible.
+    /// Dossier de cache des vignettes de l'URL saisie.
+    var thumbnailsDirectory: URL {
+        EngineBridge.thumbnailsDirectory(
+            for: searchSource.trimmingCharacters(in: .whitespacesAndNewlines), root: rootDir
+        )
+    }
+
+    /// Liste les chapitres de l'URL saisie, vignettes comprises. Un échec
+    /// laisse la liste vide et un message discret : la génération du morceau
+    /// entier reste disponible.
     func loadChapters() async {
         let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, !isLoadingChapters else { return }
         isLoadingChapters = true
-        chaptersNote = nil
         defer { isLoadingChapters = false }
         let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
-        let loaded = await EngineBridge.chapters(enginePath: enginePath, url: source)
+        let thumbnailsDir = thumbnailsDirectory
+        do {
+            try FileManager.default.createDirectory(at: thumbnailsDir, withIntermediateDirectories: true)
+        } catch {
+            reportStorageError("Impossible de préparer le cache des vignettes. \(error.localizedDescription)")
+        }
+        let loaded = await EngineBridge.chapters(
+            enginePath: enginePath, url: source, thumbnailsDir: thumbnailsDir
+        )
         // L'URL a pu changer pendant l'appel : la liste ne la concernerait plus.
         guard searchSource.trimmingCharacters(in: .whitespacesAndNewlines) == source else { return }
         chapters = loaded
-        if loaded.isEmpty {
-            chaptersNote = "Aucun chapitre détecté pour cette vidéo."
-        } else if let selected = selectedChapterIndex, !loaded.contains(where: { $0.index == selected }) {
-            selectedChapterIndex = nil
-        }
+        chapterSelection.restrict(to: loaded.map(\.index))
     }
 
     /// Oublie les chapitres quand l'URL de recherche change.
     private func resetChapters() {
         chapters = []
-        selectedChapterIndex = nil
-        chaptersNote = nil
+        chapterSelection = ChapterSelection()
     }
 
-    func generate() async {
+    /// Transcrit les chapitres demandés un par un, chacun dans son dossier et
+    /// avec son titre. `nil` désigne la vidéo entière. Un chapitre en échec
+    /// n'arrête pas les suivants : les erreurs sont résumées à la fin.
+    func generate(chapters selection: [Int?]) async {
         let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !source.isEmpty, !isGenerating else { return }
+        guard !source.isEmpty, !isGenerating, !selection.isEmpty else { return }
         isGenerating = true
         generationError = nil
-        defer { isGenerating = false }
+        defer {
+            isGenerating = false
+            generationProgress = nil
+        }
 
+        var created: [Generation] = []
+        var failures: [String] = []
+        for (offset, chapter) in selection.enumerated() {
+            if selection.count > 1 {
+                generationProgress = GenerationProgress(done: offset, total: selection.count)
+            }
+            do {
+                created.append(try await generateOne(source: source, chapter: chapter))
+            } catch {
+                failures.append("\(label(for: chapter)) : \(error.localizedDescription)")
+            }
+        }
+
+        if !created.isEmpty {
+            let updated = generations + created
+            do {
+                try writeJSON(updated, to: historyURL)
+                generations = updated
+                if selectedSidebar == .search, detailGeneration == nil {
+                    detailGeneration = created.first
+                }
+            } catch {
+                reportStorageError("Impossible d’enregistrer l’historique. \(error.localizedDescription)")
+            }
+        }
+        if !failures.isEmpty {
+            let header = failures.count == 1
+                ? "Une transcription a échoué."
+                : "\(failures.count) chapitres sur \(selection.count) n’ont pas pu être transcrits."
+            generationError = ([header] + failures).joined(separator: "\n")
+        }
+    }
+
+    /// Libellé d'un chapitre dans les messages d'erreur.
+    private func label(for chapter: Int?) -> String {
+        guard let chapter else { return "Tout le morceau" }
+        let title = chapters.first { $0.index == chapter }?.title
+        guard let title, !title.isEmpty else { return "Chapitre \(chapter)" }
+        return "Chapitre \(chapter) (\(title))"
+    }
+
+    /// Génère un chapitre dans son propre dossier, puis vérifie le manifeste.
+    private func generateOne(source: String, chapter: Int?) async throws -> Generation {
         let id = UUID()
         let outDir = generationsDir(for: id.uuidString)
         let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
         let tuningId = settings.defaultTuningId
         let pitches = tuning(id: tuningId).stringPitches
-        let chapter = selectedChapterIndex
+        let title = chapter.flatMap { index in chapters.first { $0.index == index }?.title }
         var directoryCreated = false
         do {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             directoryCreated = true
             try await EngineBridge.generate(
-                enginePath: enginePath, source: source, outDir: outDir, tuning: pitches, chapter: chapter
+                enginePath: enginePath, source: source, outDir: outDir, tuning: pitches,
+                title: title, chapter: chapter
             )
             let manifest = try readManifest(in: outDir)
-            let generation = Generation(
+            return Generation(
                 id: id, dirName: id.uuidString, manifest: manifest, tuningId: tuningId,
                 favorite: false, createdAt: Date()
             )
-            let updated = generations + [generation]
-            try writeJSON(updated, to: historyURL)
-            generations = updated
-            if selectedSidebar == .search, detailGeneration == nil {
-                detailGeneration = generation
-            }
         } catch {
-            generationError = error.localizedDescription
-            if directoryCreated {
-                do {
-                    try FileManager.default.removeItem(at: outDir)
-                } catch let error as CocoaError where Self.isMissingFile(error) {
-                    // Le moteur a déjà supprimé le dossier.
-                } catch {
-                    reportStorageError("Impossible de supprimer les fichiers partiels. \(error.localizedDescription)")
-                }
+            guard directoryCreated else { throw error }
+            do {
+                try FileManager.default.removeItem(at: outDir)
+            } catch let error as CocoaError where Self.isMissingFile(error) {
+                // Le moteur a déjà supprimé le dossier.
+            } catch {
+                reportStorageError("Impossible de supprimer les fichiers partiels. \(error.localizedDescription)")
             }
+            throw error
         }
     }
 
