@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+  <title>AutoSheet · visualiseur Guitar Pro</title>
+  <!--
+    Page servie par le WKURLSchemeHandler de l'app iOS (schéma autosheet://).
+    Le moteur alphaTab, la police Bravura et la soundfont sont les actifs
+    partagés avec l'app macOS (app/AutoSheetApp/Resources/alphaTab) : la page
+    les demande à la même origine que la partition, sans réseau.
+  -->
+  <style>
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: #fdfdfb;
+      color: #1c1c1e;
+      font: 13px -apple-system, system-ui, sans-serif;
+      -webkit-text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #viewport {
+      height: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    #attente {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8a8a90;
+      pointer-events: none;
+    }
+    #attente[hidden] { display: none; }
+    /* Secours quand iOS refuse de démarrer l'audio sans geste dans la page :
+       ce bouton est un vrai appui DOM, il débloque le contexte audio. */
+    #son {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      margin: 0;
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 22px;
+      background: #0a84ff;
+      color: #fff;
+      font: 600 15px -apple-system, system-ui, sans-serif;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+    }
+    #son[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="attente">Lecture du fichier…</div>
+  <div id="viewport"></div>
+  <button id="son" type="button" hidden>Activer le son</button>
+  <script src="alphaTab.min.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

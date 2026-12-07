@@ -6,11 +6,13 @@ import UniformTypeIdentifiers
 struct ImportView: View {
     @EnvironmentObject private var imports: ImportService
     @EnvironmentObject private var bundleImports: BundleImportService
+    @EnvironmentObject private var guitarPro: GuitarProOpener
 
     @State private var serverURL = ""
     @State private var token = ""
     @State private var isScanning = false
     @State private var isPickingFile = false
+    @State private var isPickingGuitarPro = false
     @State private var fieldError: String?
 
     var body: some View {
@@ -27,6 +29,19 @@ struct ImportView: View {
                     Text("Archive")
                 } footer: {
                     Text("Archive reçue par AirDrop ou déposée dans Fichiers. Le fichier s'ouvre aussi directement depuis Fichiers ou Mail.")
+                }
+
+                Section {
+                    Button {
+                        isPickingGuitarPro = true
+                    } label: {
+                        Label("Ouvrir un fichier Guitar Pro…", systemImage: "guitars")
+                    }
+                    .accessibilityIdentifier("pickGuitarPro")
+                } header: {
+                    Text("Guitar Pro")
+                } footer: {
+                    Text("GP3, GP4, GP5, GPX ou GP7, affiché en lecture seule avec portées et tablature. Ces fichiers ouvrent aussi l'app depuis Fichiers, Mail ou AirDrop.")
                 }
 
                 Section("QR code") {
@@ -84,6 +99,15 @@ struct ImportView: View {
             ) { result in
                 handlePickedFile(result)
             }
+        }
+        // Deux `fileImporter` sur la même vue se marcheraient dessus : celui des
+        // partitions est posé sur la navigation, celui des archives à l'intérieur.
+        .fileImporter(
+            isPresented: $isPickingGuitarPro,
+            allowedContentTypes: GuitarProFormat.importables,
+            allowsMultipleSelection: false
+        ) { result in
+            guitarPro.pick(result)
         }
     }
 

@@ -24,6 +24,21 @@ targets:
     platform: iOS
     sources:
       - path: Sources/AutoSheetAppiOS
+      # Page alphaTab propre à iOS (index.html, viewer.js), copiée telle quelle
+      # dans le bundle sous GuitarProPage/.
+      - path: Resources/GuitarProPage
+        type: folder
+        buildPhase: resources
+      # Moteur alphaTab, police Bravura, soundfont et licences : mêmes actifs
+      # que l'app macOS, montés en référence de dossier plutôt que dupliqués.
+      - path: ../AutoSheetApp/Resources/alphaTab
+        type: folder
+        buildPhase: resources
+      # Partition GP5 de référence (1,6 Ko), ouverte au lancement par le test
+      # d'interface : le sélecteur de documents ne peut pas y choisir un fichier.
+      - path: Resources/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: AutoSheetCore
         product: AutoSheetCore
