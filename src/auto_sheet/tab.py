@@ -156,6 +156,7 @@ def render_tab(
     notes: list[TabNote],
     grid: Grid | None = None,
     tuning: list[int] = TUNING,
+    beats_per_bar: int | None = None,
 ) -> str:
     """Rend les notes en tablature ASCII, une case par double croche."""
     if not notes:
@@ -167,6 +168,8 @@ def render_tab(
     detail = "une case = double croche"
     if grid is not None:
         detail = f"tempo médian ~{grid.tempo_bpm():.0f} BPM, {detail}"
+    if beats_per_bar:
+        detail = f"mesure {beats_per_bar}/4 estimée, {detail}"
     lines = [f"# accordage {' '.join(names)}, {detail}"]
     for start in range(0, max_cell + 1, CELLS_PER_LINE):
         if start:

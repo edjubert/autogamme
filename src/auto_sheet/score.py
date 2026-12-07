@@ -21,13 +21,14 @@ def midi_to_musicxml(
     title: str = "",
     bpm: float | None = None,
     tuning: list[int] | None = None,
+    beats_per_bar: int | None = None,
 ) -> Path:
     """Convertit un fichier MIDI en MusicXML, quantifié en doubles croches.
 
     Avec un accordage non standard, l'instrument est libellé avec les cordes
     (scordatura) pour que la partition indique l'accordage utilisé.
     """
-    from music21 import clef, converter, instrument, metadata, note, stream, tempo
+    from music21 import clef, converter, instrument, metadata, meter, note, stream, tempo
 
     if bpm is None:
         score = converter.parse(midi_path, forceSource=True, quarterLengthDivisors=(4,))
@@ -67,6 +68,10 @@ def midi_to_musicxml(
             for mark in list(first.getElementsByClass(tempo.MetronomeMark)):
                 first.remove(mark)
             first.insert(0, tempo.MetronomeMark(number=bpm))
+        if beats_per_bar:
+            for existing in list(first.getElementsByClass(meter.TimeSignature)):
+                first.remove(existing)
+            first.insert(0, meter.TimeSignature(f"{beats_per_bar}/4"))
     if title:
         score.metadata = metadata.Metadata(title=title)
 

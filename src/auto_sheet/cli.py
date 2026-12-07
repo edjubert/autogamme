@@ -176,7 +176,7 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
     tuning = tuning or data.get("tuning") or TUNING
 
     from .grid import Grid
-    from .tempo import beat_times_from_audio
+    from .tempo import beat_times_from_audio, meter_from_audio
 
     audio_name = (data.get("files") or {}).get("audio")
     audio_path = directory / audio_name if audio_name else None
@@ -184,6 +184,11 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
         beat_times_from_audio(audio_path)
         if audio_path is not None and audio_path.is_file()
         else None
+    )
+    beats_per_bar = (
+        meter_from_audio(audio_path)
+        if audio_path is not None and audio_path.is_file()
+        else 4
     )
 
     with TemporaryDirectory(prefix=".auto_sheet-", dir=directory) as temporary:
@@ -198,9 +203,13 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
             title=title,
             bpm=bpm,
             tuning=tuning,
+            beats_per_bar=beats_per_bar,
         )
         tab = staging / "tablature.tab"
-        tab.write_text(render_tab(notes, grid=grid, tuning=tuning), encoding="utf-8")
+        tab.write_text(
+            render_tab(notes, grid=grid, tuning=tuning, beats_per_bar=beats_per_bar),
+            encoding="utf-8",
+        )
         playback = write_playback_midi(
             midi, staging / "lecture.mid", tuning=tuning, grid=grid
         )
@@ -216,6 +225,8 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
                 title=title,
                 tablature=(notes, grid),
                 tuning=tuning,
+                grid=grid,
+                beats_per_bar=beats_per_bar,
             )
         except Exception as exc:
             print(f"Rendu PDF de la tablature ignoré : {exc}")
@@ -235,6 +246,7 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
         data["noteCount"] = len(notes)
         data["bpm"] = round(bpm, 1)
         data["beats"] = grid.beats
+        data["beatsPerBar"] = beats_per_bar
         new_manifest = staging / "manifest.json"
         new_manifest.write_text(
             json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -262,7 +274,7 @@ def _stage(
     from .tab import TUNING, extract_notes, render_tab
     from .tab_pdf import tab_to_pdf
     from .grid import Grid
-    from .tempo import beat_times_from_audio
+    from .tempo import beat_times_from_audio, meter_from_audio
     from .transcribe import transcribe
 
     tuning = tuning or TUNING
@@ -286,14 +298,23 @@ def _stage(
     midi = transcribe(audio, directory)
 
     beats = beat_times_from_audio(audio)
+    beats_per_bar = meter_from_audio(audio)
     notes, grid = extract_notes(midi, tuning=tuning, grid=Grid(beats=beats) if beats else None)
     bpm = grid.tempo_bpm()
 
     xml = midi_to_musicxml(
-        midi, directory / "partition.musicxml", title=title, bpm=bpm, tuning=tuning
+        midi,
+        directory / "partition.musicxml",
+        title=title,
+        bpm=bpm,
+        tuning=tuning,
+        beats_per_bar=beats_per_bar,
     )
     tab = directory / "tablature.tab"
-    tab.write_text(render_tab(notes, grid=grid, tuning=tuning), encoding="utf-8")
+    tab.write_text(
+        render_tab(notes, grid=grid, tuning=tuning, beats_per_bar=beats_per_bar),
+        encoding="utf-8",
+    )
     # MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
     playback = write_playback_midi(
         midi, directory / "lecture.mid", tuning=tuning, grid=grid
@@ -310,6 +331,8 @@ def _stage(
             title=title,
             tablature=(notes, grid),
             tuning=tuning,
+            grid=grid,
+            beats_per_bar=beats_per_bar,
         )
     except Exception as exc:
         print(f"Rendu PDF de la tablature ignoré : {exc}")
@@ -333,6 +356,7 @@ def _stage(
         "bpm": round(bpm, 1),
         "tuning": tuning,
         "beats": grid.beats,
+        "beatsPerBar": beats_per_bar,
     }
     manifest_path = directory / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")

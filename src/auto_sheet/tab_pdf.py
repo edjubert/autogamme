@@ -1,4 +1,4 @@
-"""Rendu PDF de la tablature (reportlab) : 6 lignes par système, frettes centrées."""
+"""Rendu PDF de la tablature (reportlab) : systèmes, barres de mesure, tempo."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 from .grid import Grid
 from .tab import TUNING, TabNote, build_cells, extract_notes, tuning_names
 
-CELLS_PER_SYSTEM = 32  # deux mesures 4/4 en doubles croches
-CELLS_PER_BAR = 16
+CELLS_PER_BEAT = 4
+BARS_PER_SYSTEM = 2
 
 
 def tab_to_pdf(
@@ -18,6 +18,8 @@ def tab_to_pdf(
     *,
     tablature: tuple[list[TabNote], Grid] | None = None,
     tuning: list[int] = TUNING,
+    grid: Grid | None = None,
+    beats_per_bar: int = 4,
 ) -> Path:
     """Dessine la tablature du MIDI dans un PDF A4 portrait."""
     try:
@@ -29,40 +31,45 @@ def tab_to_pdf(
             "pip install 'auto_sheet[render]'"
         ) from exc
 
-    notes, _grid = (
+    notes, resolved_grid = (
         tablature if tablature is not None else extract_notes(midi_path, tuning=tuning)
     )
+    grid = grid or resolved_grid
     cells = build_cells(notes)
     max_cell = max(cells) if cells else 0
+
+    beats_per_bar = max(2, min(beats_per_bar, 7))
+    cells_per_bar = CELLS_PER_BEAT * beats_per_bar
+    cells_per_system = cells_per_bar * BARS_PER_SYSTEM
 
     page_w, page_h = A4
     margin = 40
     label_w = 16
     usable_w = page_w - 2 * margin - label_w
-    cell_w = usable_w / CELLS_PER_SYSTEM
+    cell_w = usable_w / cells_per_system
     line_gap = 14
-    system_h = line_gap * 5 + 26
+    system_h = line_gap * 5 + 34
     systems_per_page = max(1, int((page_h - 2 * margin - 40) / system_h))
-    total_systems = max_cell // CELLS_PER_SYSTEM + 1
+    total_systems = max_cell // cells_per_system + 1
 
     pdf = canvas.Canvas(str(out_path), pagesize=A4)
     pdf.setTitle(title)
     pdf.setAuthor("auto_sheet")
 
-    # Les systèmes sans aucune note (silences, applaudissements) sont sautés
-    # pour garder un document dense.
+    # Les systèmes sans aucune note (silences, applaudissements) sont sautés.
     note_cells = set(cells)
     systems = [
         system
         for system in range(total_systems)
         if any(
             cell in note_cells
-            for cell in range(system * CELLS_PER_SYSTEM, (system + 1) * CELLS_PER_SYSTEM)
+            for cell in range(system * cells_per_system, (system + 1) * cells_per_system)
         )
     ]
     if not systems:
         systems = [0]
 
+    previous_bpm: float | None = None
     for drawn, system in enumerate(systems):
         row_in_page = drawn % systems_per_page
         if row_in_page == 0:
@@ -83,6 +90,16 @@ def tab_to_pdf(
         if not notes:
             pdf.drawString(margin, y_top, "Aucune note détectée.")
             break
+
+        # Repère de tempo local du système, en gras aux changements de section.
+        bpm = grid.tempo_bpm(system * cells_per_system)
+        changed = previous_bpm is None or abs(bpm - previous_bpm) > 0.12 * previous_bpm
+        pdf.setFont("Helvetica-Bold" if changed else "Helvetica", 7)
+        pdf.setFillGray(0.35)
+        pdf.drawString(margin + label_w, y_top + 10, f"tempo {bpm:.0f}")
+        pdf.setFillGray(0)
+        previous_bpm = bpm
+
         # Les 6 lignes, de la corde aiguë (haut) à la corde grave (bas).
         for row in range(6):
             y = y_top - row * line_gap
@@ -91,21 +108,21 @@ def tab_to_pdf(
             pdf.line(margin + label_w, y, page_w - margin, y)
             pdf.setFont("Helvetica", 8)
             pdf.drawString(margin, y - 3, tuning_names(tuning)[5 - row])
-        # Barres verticales : temps tous les 4 cases (fines), mesure tous les
-        # CELLS_PER_BAR (épaisses), plus fortes en début de système.
-        for beat in range(CELLS_PER_SYSTEM // 4 + 1):
-            x = margin + label_w + beat * 4 * cell_w
-            is_bar = (beat * 4) % CELLS_PER_BAR == 0
+        # Barres verticales : temps fins, mesures épaisses.
+        for beat in range(cells_per_system // CELLS_PER_BEAT + 1):
+            x = margin + label_w + beat * CELLS_PER_BEAT * cell_w
+            is_bar = (beat * CELLS_PER_BEAT) % cells_per_bar == 0
             pdf.setStrokeGray(0.45 if is_bar else 0.78)
             pdf.setLineWidth(1.1 if (is_bar or beat == 0) else 0.4)
             pdf.line(x, y_top, x, y_top - line_gap * 5)
         # Numéros de frette centrés dans leur case.
         pdf.setFillGray(0)
-        for cell in range(system * CELLS_PER_SYSTEM, min((system + 1) * CELLS_PER_SYSTEM, max_cell + 1)):
-            x = margin + label_w + (cell % CELLS_PER_SYSTEM) * cell_w
+        for cell in range(system * cells_per_system, min((system + 1) * cells_per_system, max_cell + 1)):
+            x = margin + label_w + (cell % cells_per_system) * cell_w
             per_string: dict[int, int] = {}
             for note in cells.get(cell, []):
-                per_string[note.string] = max(per_string.get(note.string, -1), note.fret)
+                label = note.fret
+                per_string[note.string] = max(per_string.get(note.string, -1), label)
             for string, fret in per_string.items():
                 y = y_top - (5 - string) * line_gap
                 pdf.setFillGray(1)
