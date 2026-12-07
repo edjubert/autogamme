@@ -22,6 +22,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var guitarPro: GuitarProOpener
 
     var body: some View {
         NavigationSplitView {
@@ -65,6 +66,26 @@ struct ContentView: View {
             Button("OK", role: .cancel) { store.storageError = nil }
         } message: {
             Text(store.storageError ?? "")
+        }
+        .fileImporter(
+            isPresented: $guitarPro.isImporting,
+            allowedContentTypes: GuitarProFormat.importables
+        ) { resultat in
+            switch resultat {
+            case .success(let url): guitarPro.open(url)
+            case .failure(let erreur): guitarPro.error = erreur.localizedDescription
+            }
+        }
+        .sheet(item: $guitarPro.file) { file in
+            GuitarProViewerSheet(file: file)
+        }
+        .alert("Ouverture impossible", isPresented: Binding(
+            get: { guitarPro.error != nil },
+            set: { if !$0 { guitarPro.error = nil } }
+        )) {
+            Button("OK", role: .cancel) { guitarPro.error = nil }
+        } message: {
+            Text(guitarPro.error ?? "")
         }
         .preferredColorScheme(.dark)
     }
