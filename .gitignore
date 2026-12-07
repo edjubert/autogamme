@@ -4,3 +4,4 @@ app/Autogamme/.build/
 .swiftpm/
 app/Autogamme/Autogamme.app/
 rust/target/
+rust/sortie/
