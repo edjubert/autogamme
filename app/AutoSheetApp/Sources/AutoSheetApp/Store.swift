@@ -37,12 +37,20 @@ final class Store: ObservableObject {
     private static func findEnginePath() -> String {
         let workingDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let appDirectory = Bundle.main.executableURL?.deletingLastPathComponent()
+        // Le CLI Rust est préféré au moteur Python quand il est compilé.
+        let relativeCandidates = [
+            "rust/target/release/auto-sheet-cli",
+            "rust/target/debug/auto-sheet-cli",
+            ".venv311/bin/auto_sheet",
+        ]
         for start in [workingDirectory, appDirectory].compactMap({ $0 }) {
             var dir = start.standardizedFileURL
             while true {
-                let candidate = dir.appendingPathComponent(".venv311/bin/auto_sheet")
-                if FileManager.default.isExecutableFile(atPath: candidate.path) {
-                    return candidate.path
+                for relative in relativeCandidates {
+                    let candidate = dir.appendingPathComponent(relative)
+                    if FileManager.default.isExecutableFile(atPath: candidate.path) {
+                        return candidate.path
+                    }
                 }
                 let parent = dir.deletingLastPathComponent()
                 guard parent.path != dir.path, !parent.path.isEmpty else { break }
@@ -102,6 +110,9 @@ final class Store: ObservableObject {
         }
         if settings.enginePath.isEmpty {
             settings.enginePath = Self.findEnginePath()
+            if !settings.enginePath.isEmpty {
+                try? writeJSON(settings, to: settingsURL)
+            }
         }
         if !tunings.contains(where: { $0.id == settings.defaultTuningId }) {
             settings.defaultTuningId = Tunings.standard.id
