@@ -85,6 +85,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "auto-sheet-audio",
+ "auto-sheet-fingering",
  "auto-sheet-model",
  "auto-sheet-musicxml",
  "auto-sheet-render",

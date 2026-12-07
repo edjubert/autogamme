@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 auto-sheet-model = { path = "../model" }
 auto-sheet-tab = { path = "../tab" }
+auto-sheet-fingering = { path = "../fingering" }
 auto-sheet-render = { path = "../render" }
 auto-sheet-musicxml = { path = "../musicxml" }
 auto-sheet-audio = { path = "../audio" }

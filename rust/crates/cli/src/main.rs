@@ -50,6 +50,9 @@ struct Cli {
     /// Marque les notes au spectre quasi harmonique (non porté en Rust)
     #[arg(long)]
     detect_harmonics: bool,
+    /// Optimise le doigté (positions de main) au lieu de la frette la plus basse
+    #[arg(long)]
+    fingering: bool,
 }
 
 fn main() -> Result<()> {
@@ -65,12 +68,12 @@ fn main() -> Result<()> {
         return render_tab(directory);
     }
     if let Some(directory) = cli.rerender.as_deref() {
-        return rerender(directory, tuning);
+        return rerender(directory, tuning, cli.fingering);
     }
     let source = cli
         .source
         .context("source requise (URL ou fichier audio)")?;
-    generate(&source, &cli.out, tuning, cli.title.as_deref())
+    generate(&source, &cli.out, tuning, cli.title.as_deref(), cli.fingering)
 }
 
 /// Parse un accordage « D2,A2,D3,A3,D4,F4 » (notes ou hauteurs MIDI).
@@ -127,7 +130,13 @@ fn note_to_midi(value: &str) -> Result<i32> {
     Ok((octave + 1) * 12 + semitone)
 }
 
-fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override: Option<&str>) -> Result<()> {
+fn generate(
+    source: &str,
+    out_dir: &Path,
+    tuning: Option<Tuning>,
+    title_override: Option<&str>,
+    fingering: bool,
+) -> Result<()> {
     let is_url = source.starts_with("http://") || source.starts_with("https://");
     let staging = staging_dir(out_dir)?;
     let result = (|| {
@@ -166,7 +175,7 @@ fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override
         let midi_notes = auto_sheet_transcribe::transcribe(&samples, SAMPLE_RATE)?;
         let (grid, beats_per_bar) = rhythm(&samples, &midi_notes);
         let tuning = tuning.unwrap_or(STANDARD_TUNING);
-        let notes = extract_notes(&midi_notes, &tuning, &grid);
+        let notes = place_notes(&midi_notes, &tuning, &grid, fingering);
         let bpm = grid.tempo_bpm(None);
 
         let paths = render_outputs(
@@ -419,7 +428,21 @@ fn render_svg(musicxml: &Path, out: &Path) -> bool {
     }
 }
 
-fn rerender(directory: &Path, tuning: Option<Tuning>) -> Result<()> {
+fn place_notes(
+    midi_notes: &[MidiNote],
+    tuning: &Tuning,
+    grid: &Grid,
+    fingering: bool,
+) -> Vec<TabNote> {
+    let notes = extract_notes(midi_notes, tuning, grid);
+    if fingering {
+        auto_sheet_fingering::optimize(&notes, tuning, &Default::default())
+    } else {
+        notes
+    }
+}
+
+fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result<()> {
     let manifest_path = directory.join("manifest.json");
     let data = fs::read(&manifest_path).context("manifeste introuvable")?;
     let manifest: Manifest = serde_json::from_slice(&data)?;
@@ -451,7 +474,7 @@ fn rerender(directory: &Path, tuning: Option<Tuning>) -> Result<()> {
             manifest.beats_per_bar.unwrap_or(4),
         ),
     };
-    let notes = extract_notes(&midi_notes, &tuning, &grid);
+    let notes = place_notes(&midi_notes, &tuning, &grid, fingering);
     let bpm = grid.tempo_bpm(None);
     let staging = staging_dir(directory)?;
     let files = render_outputs(
