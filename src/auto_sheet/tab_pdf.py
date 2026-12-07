@@ -119,17 +119,19 @@ def tab_to_pdf(
         pdf.setFillGray(0)
         for cell in range(system * cells_per_system, min((system + 1) * cells_per_system, max_cell + 1)):
             x = margin + label_w + (cell % cells_per_system) * cell_w
-            per_string: dict[int, int] = {}
+            per_string: dict[int, TabNote] = {}
             for note in cells.get(cell, []):
-                label = note.fret
-                per_string[note.string] = max(per_string.get(note.string, -1), label)
-            for string, fret in per_string.items():
+                existing = per_string.get(note.string)
+                if existing is None or note.fret > existing.fret:
+                    per_string[note.string] = note
+            for string, note in per_string.items():
                 y = y_top - (5 - string) * line_gap
                 pdf.setFillGray(1)
                 pdf.rect(x + cell_w / 2 - 6, y - 4, 12, 8, fill=1, stroke=0)
                 pdf.setFillGray(0)
                 pdf.setFont("Helvetica", 7)
-                pdf.drawCentredString(x + cell_w / 2, y - 2.5, str(fret))
+                label = f"◇{note.fret}" if note.harmonic else str(note.fret)
+                pdf.drawCentredString(x + cell_w / 2, y - 2.5, label)
 
     pdf.save()
     return out_path

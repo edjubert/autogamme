@@ -113,15 +113,28 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DIR",
         help="régénère les sorties d'une génération existante avec le nouvel accordage",
     )
+    parser.add_argument(
+        "--detect-harmonics",
+        action="store_true",
+        help="marque les notes dont le spectre est quasi harmonique (◇)",
+    )
     args = parser.parse_args(argv)
 
     try:
         tuning = _parse_tuning(args.tuning)
         if args.rerender:
-            return _rerender(Path(args.rerender).expanduser(), tuning)
+            return _rerender(
+                Path(args.rerender).expanduser(), tuning, args.detect_harmonics
+            )
         if not args.source:
             parser.error("source requise (URL ou fichier audio)")
-        return _generate(args.source, Path(args.out).expanduser(), tuning, args.title)
+        return _generate(
+            args.source,
+            Path(args.out).expanduser(),
+            tuning,
+            args.title,
+            args.detect_harmonics,
+        )
     except Exception as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         return 1
@@ -132,6 +145,7 @@ def _generate(
     out_dir: Path,
     tuning: list[int] | None = None,
     title_override: str | None = None,
+    detect_harmonics: bool = False,
 ) -> int:
     is_url = source.lower().startswith(("http://", "https://"))
     source_path = None if is_url else Path(source).expanduser()
@@ -141,7 +155,12 @@ def _generate(
     out_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".auto_sheet-", dir=out_dir) as temporary:
         artifacts, manifest, audio = _stage(
-            source, source_path, Path(temporary), tuning, title_override
+            source,
+            source_path,
+            Path(temporary),
+            tuning,
+            title_override,
+            detect_harmonics,
         )
         _publish(out_dir, artifacts, manifest, source_path, audio)
 
@@ -151,7 +170,9 @@ def _generate(
     return 0
 
 
-def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
+def _rerender(
+    directory: Path, tuning: list[int] | None = None, detect_harmonics: bool = False
+) -> int:
     """Régénère les sorties d'une génération existante sans re-transcrire.
 
     Réutilise transcription.mid et le manifeste du dossier, puis recalcule la
@@ -196,6 +217,11 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
         notes, grid = extract_notes(
             midi, tuning=tuning, grid=Grid(beats=beats) if beats else None
         )
+        if detect_harmonics and audio_path is not None and audio_path.is_file():
+            from .harmonics import detect_harmonics as find_harmonics
+
+            for index in find_harmonics(audio_path, notes):
+                notes[index].harmonic = True
         bpm = grid.tempo_bpm()
         xml = midi_to_musicxml(
             midi,
@@ -247,6 +273,7 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
         data["bpm"] = round(bpm, 1)
         data["beats"] = grid.beats
         data["beatsPerBar"] = beats_per_bar
+        data["harmonicCount"] = sum(1 for note in notes if note.harmonic)
         new_manifest = staging / "manifest.json"
         new_manifest.write_text(
             json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -266,6 +293,7 @@ def _stage(
     directory: Path,
     tuning: list[int] | None = None,
     title_override: str | None = None,
+    detect_harmonics: bool = False,
 ) -> tuple[list[Path], Path, Path]:
     from .download import download_audio, fetch_title
     from .playback import write_playback_midi
@@ -300,6 +328,11 @@ def _stage(
     beats = beat_times_from_audio(audio)
     beats_per_bar = meter_from_audio(audio)
     notes, grid = extract_notes(midi, tuning=tuning, grid=Grid(beats=beats) if beats else None)
+    if detect_harmonics:
+        from .harmonics import detect_harmonics as find_harmonics
+
+        for index in find_harmonics(audio, notes):
+            notes[index].harmonic = True
     bpm = grid.tempo_bpm()
 
     xml = midi_to_musicxml(
@@ -357,6 +390,7 @@ def _stage(
         "tuning": tuning,
         "beats": grid.beats,
         "beatsPerBar": beats_per_bar,
+        "harmonicCount": sum(1 for note in notes if note.harmonic),
     }
     manifest_path = directory / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")

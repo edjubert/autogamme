@@ -163,7 +163,8 @@ def render_tab(
         return "Aucune note détectée.\n"
     cells = build_cells(notes)
     max_cell = max(cells)
-    width = 3
+    # Une case de 4 caractères quand des harmoniques sont présentes (◇N).
+    width = 4 if any(note.harmonic for note in notes) else 3
     names = tuning_names(tuning)
     detail = "une case = double croche"
     if grid is not None:
@@ -181,7 +182,7 @@ def render_tab(
                 if on_string:
                     note = max(on_string, key=lambda n: n.fret)
                     label = f"◇{note.fret}" if note.harmonic else str(note.fret)
-                    row.append(label.ljust(width - 1)[-(width - 1):] + "-")
+                    row.append(label.rjust(width - 1) + "-")
                 else:
                     row.append("-" * width)
             lines.append(names[string] + "|" + "".join(row))
