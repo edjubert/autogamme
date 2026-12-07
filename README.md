@@ -86,13 +86,17 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
 Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
 `noteCount`), lu par l'app.
 
-Lancement : fabriquer le bundle puis l'ouvrir.
+Lancement depuis le terminal (Xcode n'est pas nécessaire) :
 
 ```bash
 cd app/AutoSheetApp
-./scripts/make_app.sh
-open AutoSheetApp.app
+./scripts/run.sh              # build release, remplace l'instance en cours, ouvre l'app
+./scripts/run.sh --debug      # build debug, plus rapide en développement
+./scripts/run.sh --console    # exécute au premier plan, logs dans le terminal (Ctrl-C)
 ```
+
+`./scripts/make_app.sh` fabrique seulement le bundle `AutoSheetApp.app` si tu
+veux l'ouvrir à la main. Le build seul se fait avec `swift build`.
 
 Le bundle est nécessaire : un exécutable SwiftPM nu s'affiche mais ne devient
 jamais l'application active, donc le clavier (saisie, Cmd+V) ne lui parvient

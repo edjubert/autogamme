@@ -2,18 +2,24 @@
 # Fabrique un vrai bundle AutoSheetApp.app à partir du package SwiftPM.
 # Sans bundle, macOS ne considère pas l'app comme active : la fenêtre s'affiche
 # mais les frappes clavier (et le collage) ne lui parviennent pas.
+#
+# Usage : ./scripts/make_app.sh [debug|release]  (release par défaut)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
+CONFIG="${1:-release}"
+case "$CONFIG" in
+    debug) swift build ;;
+    release) swift build -c release ;;
+    *) echo "Configuration inconnue : $CONFIG (debug ou release)" >&2; exit 1 ;;
+esac
 
 APP="AutoSheetApp.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/AutoSheetApp "$APP/Contents/MacOS/AutoSheetApp"
+cp ".build/$CONFIG/AutoSheetApp" "$APP/Contents/MacOS/AutoSheetApp"
 cp Info.plist "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
 
 echo "Bundle prêt : $(pwd)/$APP"
-echo "Lancement : open \"$(pwd)/$APP\""
