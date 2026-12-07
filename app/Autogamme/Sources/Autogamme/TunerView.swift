@@ -17,6 +17,7 @@ struct TunerView: View {
     /// Accordage en cours de modification (nil = création).
     @State private var editingTuningId: String?
     @State private var showAddForm = false
+    @StateObject private var notePlayer = NotePlayer()
 
     /// Accordage retenu par le picker, accordage classique en repli.
     private var selectedTuning: Tuning {
@@ -44,6 +45,8 @@ struct TunerView: View {
                     }
                     .help("Créer un accordage personnalisé")
                 }
+
+                TuningNotesView(tuning: selectedTuning, detector: detector, player: notePlayer)
 
                 List(store.tunings) { tuning in
                     TuningRowView(
@@ -97,10 +100,12 @@ struct TunerView: View {
         }
         .onDisappear {
             detector.stop()
+            notePlayer.stop()
         }
-        // Les hauteurs suivies s'accrochent aux cordes de l'accordage affiché.
+        // Tracked pitches snap to the strings of the displayed tuning.
         .onChange(of: selectedTuning) { _, tuning in
             detector.setTuning(tuning)
+            notePlayer.stop()
         }
     }
 
@@ -260,5 +265,53 @@ private struct CentsGauge: View {
                 }
             }
         }
+    }
+}
+
+/// Reference notes for the selected tuning. Clicking a note plays its MIDI pitch.
+private struct TuningNotesView: View {
+    let tuning: Tuning
+    @ObservedObject var detector: PitchDetector
+    @ObservedObject var player: NotePlayer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Notes de l’accordage")
+                .font(.headline)
+            HStack(spacing: 8) {
+                ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { index, pitch in
+                    let name = NoteName.name(from: pitch)
+                    let heard = detector.reading.string == index
+                    let playing = player.playingMidi == pitch
+                    Button {
+                        player.play(midi: pitch)
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(name)
+                                .font(.system(.title3, design: .rounded).weight(.semibold))
+                            Text("corde \(6 - index)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minWidth: 64)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(playing ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.10))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(heard ? Color.accentColor : .clear, lineWidth: 2)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Jouer \(name)")
+                }
+            }
+            Text("Clique une note pour entendre la hauteur MIDI.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
