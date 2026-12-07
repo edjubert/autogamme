@@ -33,3 +33,23 @@ def test_local_tempo_follows_beats():
     grid = Grid(beats=[0.0, 0.5, 1.0, 1.4])
     assert abs(grid.tempo_bpm(0) - 120) < 1e-6
     assert abs(grid.tempo_bpm(12) - 150) < 1e-6
+
+
+def test_notes_before_first_beat_land_in_cell_zero():
+    import pretty_midi
+
+    from auto_sheet.tab import extract_notes
+
+    grid = Grid(beats=[1.0, 1.5, 2.0])
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=24)
+    instrument.notes.append(pretty_midi.Note(100, 40, 0.2, 0.6))
+    midi.instruments.append(instrument)
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "test.mid"
+        midi.write(str(path))
+        notes, _ = extract_notes(path, grid=grid)
+    assert notes[0].cell == 0

@@ -112,7 +112,8 @@ def extract_notes(
     grid = grid or Grid(beats=None, cell_duration=compute_cell_duration([n.start for n in raw]))
     by_cell: dict[int, dict[int, tuple[float, float]]] = {}
     for note in raw:
-        cell = grid.cell_for_time(note.start)
+        # Les notes avant le premier beat sont ramenées en case 0.
+        cell = max(0, grid.cell_for_time(note.start))
         pitches = by_cell.setdefault(cell, {})
         existing = pitches.get(note.pitch)
         pitches[note.pitch] = (

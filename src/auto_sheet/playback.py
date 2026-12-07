@@ -13,7 +13,7 @@ from pathlib import Path
 import pretty_midi
 
 from .grid import Grid
-from .tab import TUNING, extract_notes
+from .tab import TUNING, TabNote, extract_notes
 
 GUITAR_PROGRAM = 24  # guitare classique (nylon), programme General MIDI
 VELOCITY = 80
@@ -27,6 +27,16 @@ def write_playback_midi(
 ) -> Path:
     """Écrit un MIDI de lecture fidèle à la tablature, à partir d'un MIDI source."""
     notes, grid = extract_notes(midi_path, tuning=tuning, grid=grid)
+    return playback_from_notes(notes, grid, tuning, out_path)
+
+
+def playback_from_notes(
+    notes: list[TabNote],
+    grid: Grid,
+    tuning: list[int],
+    out_path: Path,
+) -> Path:
+    """Écrit le MIDI de lecture correspondant à une liste de notes de tablature."""
     playback = pretty_midi.PrettyMIDI(initial_tempo=grid.tempo_bpm())
     guitar = pretty_midi.Instrument(program=GUITAR_PROGRAM, name="guitare")
     for note in notes:

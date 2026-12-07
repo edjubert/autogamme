@@ -54,6 +54,11 @@ enum EngineBridge {
         try await run(enginePath: enginePath, arguments: arguments)
     }
 
+    /// Régénère tablature, PDF et MIDI de lecture depuis tablature.json.
+    static func renderTab(enginePath: String, directory: URL) async throws {
+        try await run(enginePath: enginePath, arguments: ["--render-tab", directory.path])
+    }
+
     private static func appendTuning(_ tuning: [Int]?, to arguments: inout [String]) {
         guard let tuning, tuning.count == 6 else { return }
         arguments.append(contentsOf: ["--tuning", tuning.map(String.init).joined(separator: ",")])

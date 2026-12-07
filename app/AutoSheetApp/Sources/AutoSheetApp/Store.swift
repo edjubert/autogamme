@@ -259,6 +259,34 @@ final class Store: ObservableObject {
         updateGeneration(id) { $0.tuningId = tuningId }
     }
 
+    /// Charge le document de tablature éditable d'une génération.
+    func tabDocument(for generation: Generation) -> TabDocument? {
+        guard let name = generation.manifest.files.tabJson else { return nil }
+        let url = generationsDir(for: generation.dirName).appendingPathComponent(name)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(TabDocument.self, from: data)
+    }
+
+    /// Enregistre le document édité puis régénère tablature, PDF et MIDI.
+    func saveTabDocument(_ document: TabDocument, for id: UUID) async {
+        guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
+        isRerendering = true
+        tuningError = nil
+        defer { isRerendering = false }
+        let directory = generationsDir(for: generation.dirName)
+        let name = generation.manifest.files.tabJson ?? "tablature.json"
+        do {
+            let data = try JSONEncoder().encode(document)
+            try data.write(to: directory.appendingPathComponent(name))
+            let enginePath = settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+            try await EngineBridge.renderTab(enginePath: enginePath, directory: directory)
+            let manifest = try readManifest(in: directory)
+            updateGeneration(id) { $0.manifest = manifest }
+        } catch {
+            tuningError = error.localizedDescription
+        }
+    }
+
     /// Relance la transcription complète depuis l'audio conservé dans la
     /// génération (ou depuis la source), en gardant le titre.
     func regenerateGeneration(id: UUID) async {

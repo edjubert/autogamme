@@ -22,6 +22,7 @@ struct DetailView: View {
 
     @State private var mode: DisplayMode = .both
     @State private var assets: DisplayAssets?
+    @State private var isEditingTab = false
     @StateObject private var player = Player()
 
     /// Clé de rechargement : change quand l'accordage ou les sorties changent.
@@ -63,6 +64,10 @@ struct DetailView: View {
         .task(id: reloadKey) {
             loadAssets()
         }
+        .sheet(isPresented: $isEditingTab) {
+            TabEditorView(generation: generation)
+                .environmentObject(store)
+        }
         .onDisappear {
             player.unload()
             assets = nil
@@ -87,6 +92,13 @@ struct DetailView: View {
                     .lineLimit(1)
             }
             Spacer()
+            Button {
+                isEditingTab = true
+            } label: {
+                Label("Éditer", systemImage: "pencil.line")
+            }
+            .disabled(generation.manifest.files.tabJson == nil || store.isRerendering)
+            .help("Éditer la tablature")
             Menu {
                 Button("Recalculer la tablature et la partition") {
                     Task { await store.rerenderGeneration(id: generation.id) }

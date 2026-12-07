@@ -70,6 +70,7 @@ def test_local_source_in_output_and_failed_retry(monkeypatch, tmp_path: Path):
         "tab": "tablature.tab",
         "svg": None,
         "tabPdf": None,
+        "tabJson": "tablature.json",
     }
     assert (data["cellMs"], data["noteCount"], data["bpm"]) == (250, 1, 60)
 

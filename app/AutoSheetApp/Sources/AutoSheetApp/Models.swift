@@ -43,9 +43,11 @@ struct ManifestFiles: Codable {
     var tab: String
     var svg: String?
     var tabPdf: String?
+    /// Document de tablature éditable (tablature.json).
+    var tabJson: String?
 
     var requiredNames: [String] { [audio, midi, musicxml, tab] }
-    var names: [String] { requiredNames + [playback, svg, tabPdf].compactMap { $0 } }
+    var names: [String] { requiredNames + [playback, svg, tabPdf, tabJson].compactMap { $0 } }
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.
@@ -76,4 +78,23 @@ struct Generation: Identifiable, Codable {
 struct Settings: Codable {
     var enginePath: String
     var defaultTuningId: String
+}
+
+
+/// Document de tablature éditable (miroir de tablature.json côté moteur).
+struct TabDocumentNote: Codable, Identifiable, Equatable {
+    var cell: Int
+    var string: Int
+    var fret: Int
+    var harmonic: Bool?
+
+    var id: String { "\(cell)-\(string)" }
+}
+
+struct TabDocument: Codable {
+    var tuning: [Int]
+    var beatsPerBar: Int?
+    var cellMs: Double?
+    var beats: [Double]?
+    var notes: [TabDocumentNote]
 }
