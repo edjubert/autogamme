@@ -251,8 +251,12 @@ fn generate(
         let notes = place_notes(&midi_notes, &tuning, &grid, fingering);
         let bpm = grid.tempo_bpm(None);
 
+        let audio_name = audio
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string());
         let paths = render_outputs(
             &staging,
+            audio_name.as_deref(),
             &notes,
             &midi_notes,
             &grid,
@@ -463,6 +467,7 @@ fn fetch_title(url: &str) -> Option<String> {
 
 fn render_outputs(
     directory: &Path,
+    audio_name: Option<&str>,
     notes: &[TabNote],
     midi_notes: &[MidiNote],
     grid: &Grid,
@@ -479,6 +484,18 @@ fn render_outputs(
     auto_sheet_musicxml::write_musicxml(notes, grid, tuning, title, bpm, beats_per_bar, &musicxml)?;
     let svg = directory.join("partition.svg");
     let svg_written = render_svg(&musicxml, &svg);
+    let tab_musicxml = directory.join("tablature.musicxml");
+    auto_sheet_musicxml::write_tab_musicxml(
+        notes,
+        grid,
+        tuning,
+        title,
+        bpm,
+        beats_per_bar,
+        &tab_musicxml,
+    )?;
+    let tab_svg_path = directory.join("tablature.svg");
+    let tab_svg_written = render_svg(&tab_musicxml, &tab_svg_path);
     let tab = directory.join("tablature.tab");
     fs::write(
         &tab,
@@ -490,11 +507,7 @@ fn render_outputs(
     write_tab_document(&tab_json, notes, grid, tuning, beats_per_bar)?;
 
     Ok(ManifestFiles {
-        audio: directory
-            .read_dir()?
-            .filter_map(Result::ok)
-            .map(|entry| entry.file_name().to_string_lossy().to_string())
-            .find(|name| name.starts_with("audio.")),
+        audio: audio_name.map(str::to_string),
         midi: "transcription.mid".into(),
         playback: Some("lecture.mid".into()),
         musicxml: "partition.musicxml".into(),
@@ -502,6 +515,8 @@ fn render_outputs(
         svg: svg_written.then(|| "partition.svg".into()),
         tab_pdf: Some("tablature.pdf".into()),
         tab_json: Some("tablature.json".into()),
+        tab_musicxml: Some("tablature.musicxml".into()),
+        tab_svg: tab_svg_written.then(|| "tablature.svg".into()),
     })
 }
 
@@ -669,6 +684,7 @@ fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result
     let staging = staging_dir(directory)?;
     let files = render_outputs(
         &staging,
+        None,
         &notes,
         &midi_notes,
         &grid,
@@ -723,6 +739,16 @@ fn render_tab(directory: &Path) -> Result<()> {
         &staging.join("tablature.pdf"),
     )?;
     auto_sheet_render::write_playback_midi(&notes, &grid, &tuning, &staging.join("lecture.mid"))?;
+    auto_sheet_musicxml::write_tab_musicxml(
+        &notes,
+        &grid,
+        &tuning,
+        &manifest.title,
+        bpm,
+        beats_per_bar,
+        &staging.join("tablature.musicxml"),
+    )?;
+    let tab_svg_written = render_svg(&staging.join("tablature.musicxml"), &staging.join("tablature.svg"));
     write_tab_document(
         &staging.join("tablature.json"),
         &notes,
@@ -735,6 +761,8 @@ fn render_tab(directory: &Path) -> Result<()> {
     files.tab_pdf = Some("tablature.pdf".into());
     files.playback = Some("lecture.mid".into());
     files.tab_json = Some("tablature.json".into());
+    files.tab_musicxml = Some("tablature.musicxml".into());
+    files.tab_svg = tab_svg_written.then(|| "tablature.svg".into());
     let updated = Manifest {
         files,
         cell_ms: round1(60000.0 / (bpm * 4.0)),

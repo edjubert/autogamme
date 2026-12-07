@@ -45,9 +45,15 @@ struct ManifestFiles: Codable, Equatable {
     var tabPdf: String?
     /// Document de tablature éditable (tablature.json).
     var tabJson: String?
+    /// Partition MusicXML de la tablature (clé TAB, cordes/frettes).
+    var tabMusicxml: String?
+    /// Rendu SVG de la tablature.
+    var tabSvg: String?
 
     var requiredNames: [String] { [audio, midi, musicxml, tab] }
-    var names: [String] { requiredNames + [playback, svg, tabPdf, tabJson].compactMap { $0 } }
+    var names: [String] {
+        requiredNames + [playback, svg, tabPdf, tabJson, tabMusicxml, tabSvg].compactMap { $0 }
+    }
 }
 
 /// Manifeste écrit par le CLI Python dans chaque dossier de génération.

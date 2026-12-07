@@ -235,6 +235,10 @@ pub struct ManifestFiles {
     pub tab_pdf: Option<String>,
     #[serde(rename = "tabJson")]
     pub tab_json: Option<String>,
+    #[serde(rename = "tabMusicxml")]
+    pub tab_musicxml: Option<String>,
+    #[serde(rename = "tabSvg")]
+    pub tab_svg: Option<String>,
 }
 
 /// Document éditable `tablature.json`.
