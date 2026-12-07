@@ -10,6 +10,7 @@ final class AppServices {
     let library = LibraryStore()
     let imports = ImportService()
     let bundleImports = BundleImportService()
+    let tunings = TuningStore()
 
     private init() {}
 }
@@ -40,6 +41,7 @@ struct AutoSheetAppiOSApp: App {
                 .environmentObject(services.library)
                 .environmentObject(services.imports)
                 .environmentObject(services.bundleImports)
+                .environmentObject(services.tunings)
                 .onOpenURL { url in
                     services.bundleImports.submit(url)
                 }
