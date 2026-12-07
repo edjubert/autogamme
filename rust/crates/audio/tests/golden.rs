@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use auto_sheet_audio::{beat_times, decode_mono, meter};
+use auto_sheet_audio::{analyse_rhythm, beat_times, decode_mono, meter};
 
 const RATE: u32 = 22_050;
 
@@ -97,6 +97,49 @@ fn meter_click_120_is_four() {
 fn meter_click_three_is_three() {
     let samples = load("click_three.wav");
     assert_eq!(meter(&samples, RATE), 3);
+}
+
+#[test]
+fn analyse_rhythm_matches_wrappers() {
+    for (name, expected_meter) in [("click_120.wav", 4_u8), ("click_three.wav", 3)] {
+        let samples = load(name);
+        let analysis = analyse_rhythm(&samples, RATE).expect("analyse rythmique");
+
+        // Mêmes valeurs que les accès fins, sans recalcul.
+        assert_eq!(Some(analysis.beats.clone()), beat_times(&samples, RATE));
+        assert_eq!(analysis.meter, meter(&samples, RATE));
+        assert_eq!(analysis.meter, expected_meter);
+
+        // Le tempo déduit de la grille est cohérent avec les intervalles.
+        let intervals: Vec<f64> = analysis
+            .beats
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .collect();
+        let average = intervals.iter().sum::<f64>() / intervals.len() as f64;
+        let from_grid = 60.0 / average;
+        assert!(
+            (analysis.bpm - from_grid).abs() < 1.0,
+            "{name} : bpm {} vs {from_grid} déduit des beats",
+            analysis.bpm
+        );
+        assert!(
+            (analysis.bpm - 120.0).abs() < 5.0,
+            "{name} : bpm inattendu {}",
+            analysis.bpm
+        );
+    }
+}
+
+#[test]
+fn short_fixture_has_no_beats() {
+    // guitar_chord.wav dure 1,5 s : sous le seuil de 2 s du moteur Python.
+    let samples = load("guitar_chord.wav");
+    let duration = samples.len() as f64 / RATE as f64;
+    assert!((duration - 1.5).abs() < 0.01, "durée {duration}");
+    assert!(analyse_rhythm(&samples, RATE).is_none());
+    assert!(beat_times(&samples, RATE).is_none());
+    assert_eq!(meter(&samples, RATE), 4);
 }
 
 #[test]

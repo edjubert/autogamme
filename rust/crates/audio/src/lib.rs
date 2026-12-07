@@ -2,10 +2,19 @@
 //!
 //! - decode_mono : décode un fichier (wav/mp3/...) en mono f32 au taux demandé
 //!   (rééchantillonnage simple accepté, qualité suffisante pour l'analyse).
-//! - beat_times : équivalent de librosa.beat.beat_track (onset strength + suivi
-//!   dynamique) ; retourne None si l'audio est trop court ou silencieux.
-//! - meter : 2, 3 ou 4 temps par mesure par concentration des accents
-//!   beat-synchrones (seuil : préférence légère pour 4).
+//! - analyse_rhythm : analyse complète en un passage (beats, tempo, mesure).
+//! - beat_times / meter : accès fins à cette analyse, sans recalcul.
+//!
+//! Le suivi de tempo reproduit librosa.beat.beat_track (flux spectral en log sur
+//! une STFT 2048/512, tempo par autocorrélation, suivi dynamique gaussien puis
+//! backtracking). Seuils identiques au moteur Python : moins de 2 s d'audio,
+//! audio silencieux ou moins de 4 beats détectés donnent `None`.
+//!
+//! Écarts assumés avec librosa : ni l'enveloppe d'onsets ni les noyaux du suivi
+//! dynamique ne sont reproduits au coefficient près. Sur les clics de test
+//! (0,499 s réels entre deux clics), le tempo estime 120,1 BPM ; les beats
+//! tombent sur des trames entières, donc les intervalles alternent entre 0,488
+//! et 0,511 s, soit ±2,2 % autour de la valeur théorique.
 
 use std::path::Path;
 
@@ -30,7 +39,10 @@ const HOP: usize = 512;
 const LOG_GAMMA: f32 = 10.0;
 
 /// Durée minimale (secondes) pour tenter un suivi de tempo.
-const MIN_DURATION: f64 = 1.0;
+const MIN_DURATION: f64 = 2.0;
+
+/// Nombre minimal de beats pour considérer le suivi exploitable.
+const MIN_BEATS: usize = 4;
 
 /// Amplitude crête en dessous de laquelle l'audio est considéré silencieux.
 const SILENCE_PEAK: f32 = 1e-4;
@@ -156,26 +168,47 @@ fn resample_linear(samples: &[f32], source: u32, target: u32) -> Vec<f32> {
     out
 }
 
-/// Instants des beats détectés (secondes).
-pub fn beat_times(samples: &[f32], sample_rate: u32) -> Option<Vec<f64>> {
+/// Analyse rythmique d'un signal mono, calculée en un seul passage.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RhythmAnalysis {
+    /// Instants des beats détectés, en secondes.
+    pub beats: Vec<f64>,
+    /// Tempo estimé, en BPM, déduit de la période de la grille de beats.
+    pub bpm: f64,
+    /// Nombre de temps par mesure estimé (2, 3 ou 4).
+    pub meter: u8,
+}
+
+/// Enveloppe d'onsets, tempo, beats et mesure en un seul calcul.
+///
+/// Retourne None si l'audio dure moins de 2 s, s'il est silencieux ou si moins
+/// de 4 beats sont détectés (mêmes conditions que le moteur Python).
+pub fn analyse_rhythm(samples: &[f32], sample_rate: u32) -> Option<RhythmAnalysis> {
     let analysis = analyse(samples, sample_rate)?;
     let frames_per_second = sample_rate as f64 / HOP as f64;
-    Some(
-        analysis
+    Some(RhythmAnalysis {
+        beats: analysis
             .beats
             .iter()
             .map(|frame| *frame as f64 / frames_per_second)
             .collect(),
-    )
+        bpm: 60.0 * frames_per_second / analysis.period,
+        meter: estimate_meter(&analysis.onset, &analysis.beats),
+    })
 }
 
-/// Nombre de temps par mesure estimé (2, 3 ou 4).
+/// Instants des beats détectés (secondes), voir `analyse_rhythm`.
+pub fn beat_times(samples: &[f32], sample_rate: u32) -> Option<Vec<f64>> {
+    analyse_rhythm(samples, sample_rate).map(|analysis| analysis.beats)
+}
+
+/// Nombre de temps par mesure estimé (2, 3 ou 4), 4 par défaut.
 pub fn meter(samples: &[f32], sample_rate: u32) -> u8 {
-    let analysis = match analyse(samples, sample_rate) {
-        Some(analysis) => analysis,
-        None => return 4,
-    };
-    let beats = &analysis.beats;
+    analyse_rhythm(samples, sample_rate).map_or(4, |analysis| analysis.meter)
+}
+
+/// Mesure estimée depuis l'enveloppe d'onsets et les trames de beats.
+fn estimate_meter(onset: &[f32], beats: &[usize]) -> u8 {
     if beats.len() < 8 {
         return 4;
     }
@@ -184,11 +217,11 @@ pub fn meter(samples: &[f32], sample_rate: u32) -> u8 {
     let mut energies = Vec::with_capacity(beats.len() - 1);
     for pair in beats.windows(2) {
         let (start, end) = (pair[0], pair[1]);
-        if end <= start || start >= analysis.onset.len() {
+        if end <= start || start >= onset.len() {
             energies.push(0.0);
             continue;
         }
-        let segment = &analysis.onset[start..end.min(analysis.onset.len())];
+        let segment = &onset[start..end.min(onset.len())];
         let total: f64 = segment.iter().map(|value| *value as f64).sum();
         energies.push(total / segment.len() as f64);
     }
@@ -227,10 +260,11 @@ pub fn meter(samples: &[f32], sample_rate: u32) -> u8 {
     best_meter
 }
 
-/// Résultat intermédiaire partagé par `beat_times` et `meter`.
+/// Résultat intermédiaire partagé par les fonctions publiques.
 struct Analysis {
     onset: Vec<f32>,
     beats: Vec<usize>,
+    period: f64,
 }
 
 /// Calcule l'enveloppe d'onsets et les beats, ou None si l'audio est inexploitable.
@@ -257,10 +291,14 @@ fn analyse(samples: &[f32], sample_rate: u32) -> Option<Analysis> {
     let period = estimate_period(&onset, sample_rate)?;
     let local = smooth(&onset, period);
     let beats = trim_beats(track_beats(&local, period), &local);
-    if beats.len() < 2 {
+    if beats.len() < MIN_BEATS {
         return None;
     }
-    Some(Analysis { onset, beats })
+    Some(Analysis {
+        onset,
+        beats,
+        period,
+    })
 }
 
 /// Enveloppe d'onsets : flux spectral positif du spectre en log.
