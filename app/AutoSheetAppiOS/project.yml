@@ -9,6 +9,9 @@ options:
 packages:
   AutoSheetCore:
     path: ../../packages/AutoSheetCore
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.21
 
 settings:
   base:
@@ -24,6 +27,8 @@ targets:
     dependencies:
       - package: AutoSheetCore
         product: AutoSheetCore
+      - package: ZIPFoundation
+        product: ZIPFoundation
     settings:
       base:
         PRODUCT_NAME: AutoSheetAppiOS
@@ -42,10 +47,14 @@ targets:
     sources:
       - path: Tests/AutoSheetAppiOSTests
       - path: Tests/Shared
+      - path: Tests/Fixtures
+        buildPhase: resources
     dependencies:
       - target: AutoSheetAppiOS
       - package: AutoSheetCore
         product: AutoSheetCore
+      - package: ZIPFoundation
+        product: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.autosheet.appios.tests

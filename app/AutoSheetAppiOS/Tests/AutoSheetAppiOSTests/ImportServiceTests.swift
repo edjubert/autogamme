@@ -126,9 +126,9 @@ final class ImportServiceTests: XCTestCase {
     }
 
     func testFolderSlug() {
-        XCTAssertEqual(ImportService.folderSlug("Koyunbaba op. 19"), "koyunbaba-op-19")
-        XCTAssertEqual(ImportService.folderSlug("  Étude n°2 — Sor  "), "etude-n-2-sor")
-        XCTAssertEqual(ImportService.folderSlug(""), "morceau")
+        XCTAssertEqual(ScoreFolder.slug("Koyunbaba op. 19"), "koyunbaba-op-19")
+        XCTAssertEqual(ScoreFolder.slug("  Étude n°2 — Sor  "), "etude-n-2-sor")
+        XCTAssertEqual(ScoreFolder.slug(""), "morceau")
     }
 
     private static func waitForCompletion(
