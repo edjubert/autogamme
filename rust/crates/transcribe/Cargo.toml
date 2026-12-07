@@ -8,5 +8,9 @@ license.workspace = true
 auto-sheet-model = { path = "../model" }
 anyhow.workspace = true
 ndarray = "0.16"
-ort = { version = "2.0.0-rc.10", features = ["ndarray"] }
-rustfft = "6"
+# Version épinglée : les binaires ONNX Runtime téléchargés par `ort` doivent
+# reproduire les sorties du moteur Python (voir la note dans src/lib.rs).
+ort = { version = "=2.0.0-rc.10" }
+
+[dev-dependencies]
+serde_json.workspace = true
