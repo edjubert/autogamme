@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TabEditing
 
 @MainActor
 final class Store: ObservableObject {

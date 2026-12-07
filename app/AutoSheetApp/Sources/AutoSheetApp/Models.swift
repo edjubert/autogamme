@@ -99,22 +99,3 @@ struct Chapter: Identifiable, Codable, Hashable {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 }
-
-
-/// Document de tablature éditable (miroir de tablature.json côté moteur).
-struct TabDocumentNote: Codable, Identifiable, Equatable {
-    var cell: Int
-    var string: Int
-    var fret: Int
-    var harmonic: Bool?
-
-    var id: String { "\(cell)-\(string)" }
-}
-
-struct TabDocument: Codable {
-    var tuning: [Int]
-    var beatsPerBar: Int?
-    var cellMs: Double?
-    var beats: [Double]?
-    var notes: [TabDocumentNote]
-}
