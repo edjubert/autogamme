@@ -37,7 +37,7 @@ def main(out):
     song = guitarpro.Song(
         versionTuple=(5, 1, 0),
         title="Fixture GP5 six notes",
-        artist="auto_sheet",
+        artist="autogamme",
         tempo=TEMPO,
         tempoName="Moderate",
         measureHeaders=[],

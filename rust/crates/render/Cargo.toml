@@ -1,12 +1,12 @@
 [package]
-name = "auto-sheet-render"
+name = "autogamme-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-auto-sheet-model = { path = "../model" }
-auto-sheet-tab = { path = "../tab" }
+autogamme-model = { path = "../model" }
+autogamme-tab = { path = "../tab" }
 anyhow.workspace = true
 midly = "0.5"
 printpdf = "0.7"

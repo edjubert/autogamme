@@ -103,26 +103,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
-name = "auto-sheet-audio"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rustfft",
- "symphonia",
-]
+name = "autocfg"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "auto-sheet-cli"
+name = "autogamme"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-audio",
- "auto-sheet-fingering",
- "auto-sheet-model",
- "auto-sheet-musicxml",
- "auto-sheet-render",
- "auto-sheet-tab",
- "auto-sheet-transcribe",
+ "autogamme-audio",
+ "autogamme-fingering",
+ "autogamme-model",
+ "autogamme-musicxml",
+ "autogamme-render",
+ "autogamme-tab",
+ "autogamme-transcribe",
  "clap",
  "guitarpro",
  "midly",
@@ -134,29 +131,38 @@ dependencies = [
 ]
 
 [[package]]
-name = "auto-sheet-fingering"
+name = "autogamme-audio"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-model",
- "auto-sheet-tab",
+ "rustfft",
+ "symphonia",
+]
+
+[[package]]
+name = "autogamme-fingering"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "autogamme-model",
+ "autogamme-tab",
  "serde_json",
 ]
 
 [[package]]
-name = "auto-sheet-mcp"
+name = "autogamme-mcp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-fingering",
- "auto-sheet-model",
- "auto-sheet-tab",
+ "autogamme-fingering",
+ "autogamme-model",
+ "autogamme-tab",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "auto-sheet-model"
+name = "autogamme-model"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -167,21 +173,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "auto-sheet-musicxml"
+name = "autogamme-musicxml"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-model",
+ "autogamme-model",
  "serde_json",
 ]
 
 [[package]]
-name = "auto-sheet-render"
+name = "autogamme-render"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-model",
- "auto-sheet-tab",
+ "autogamme-model",
+ "autogamme-tab",
  "midly",
  "printpdf",
  "serde",
@@ -190,29 +196,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "auto-sheet-tab"
+name = "autogamme-tab"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-model",
+ "autogamme-model",
 ]
 
 [[package]]
-name = "auto-sheet-transcribe"
+name = "autogamme-transcribe"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "auto-sheet-model",
+ "autogamme-model",
  "ndarray",
  "ort",
  "serde_json",
 ]
-
-[[package]]
-name = "autocfg"
-version = "1.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "base64"

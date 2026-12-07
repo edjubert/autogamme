@@ -36,13 +36,13 @@ done <<'SPEC'
 512 icon_512x512
 1024 icon_512x512@2x
 SPEC
-iconutil -c icns "$ICONSET" -o app/AutoSheetApp/AppIcon.icns
+iconutil -c icns "$ICONSET" -o app/Autogamme/AppIcon.icns
 rsvg-convert -w 1024 -h 1024 assets/logo_appicon_macos.svg \
     -o assets/logo_appicon_macos.png
 
 # iOS : icône 1024 en plein cadre, sans canal alpha. Le système applique le
 # masque arrondi lui-même, donc le fond doit couvrir les quatre coins.
-ASSETS="app/AutoSheetAppiOS/Resources/Assets.xcassets"
+ASSETS="app/AutogammeiOS/Resources/Assets.xcassets"
 APPICON="$ASSETS/AppIcon.appiconset"
 mkdir -p "$ASSETS"
 rm -rf "$APPICON"
@@ -88,6 +88,6 @@ JSON
 
 python3 -m json.tool "$ASSETS/Contents.json" >/dev/null
 python3 -m json.tool "$APPICON/Contents.json" >/dev/null
-echo "macOS : app/AutoSheetApp/AppIcon.icns"
+echo "macOS : app/Autogamme/AppIcon.icns"
 echo "iOS   : $APPICON/AppIcon-1024.png"
 echo "Aperçus : assets/logo_appicon_macos.png, assets/logo_appicon_ios.png"

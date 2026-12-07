@@ -16,8 +16,8 @@ lisible à 64 px.
   l'icône macOS (marge transparente, carré arrondi de 824 sur 1024).
 - `logo_appicon_ios.svg` et `logo_appicon_ios.png` : master et aperçu de
   l'icône iOS (plein cadre, sans canal alpha, le système applique le masque).
-- `generer_icones.sh` : régénère `app/AutoSheetApp/AppIcon.icns` et
-  `app/AutoSheetAppiOS/Resources/Assets.xcassets/AppIcon.appiconset`.
+- `generer_icones.sh` : régénère `app/Autogamme/AppIcon.icns` et
+  `app/AutogammeiOS/Resources/Assets.xcassets/AppIcon.appiconset`.
 
 ## Propositions (`proposals/`)
 

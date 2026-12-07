@@ -10,8 +10,8 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use auto_sheet_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
-use auto_sheet_musicxml::{to_musicxml, write_tab_musicxml};
+use autogamme_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
+use autogamme_musicxml::{to_musicxml, write_tab_musicxml};
 
 /// Accordage Koyunbaba : D A D A D F (ré grave à fa aigu).
 const KOYUNBABA: Tuning = [38, 45, 50, 57, 62, 65];
@@ -59,7 +59,7 @@ fn render(notes: &[TabNote], tuning: &Tuning) -> String {
 fn render_with(notes: &[TabNote], grid: &Grid, tuning: &Tuning, title: &str, bpm: f64) -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let path = std::env::temp_dir().join(format!(
-        "auto_sheet_tablature_{}_{}.musicxml",
+        "autogamme_tablature_{}_{}.musicxml",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));

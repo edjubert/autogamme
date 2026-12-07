@@ -57,7 +57,7 @@ def main() -> None:
 
     model = calibration["fret_model"]
     payload = {
-        "schema": "auto-sheet/hand-position-observations/2",
+        "schema": "autogamme/hand-position-observations/2",
         "purpose": "contraintes de position de main gauche pour l'optimiseur de doigté, pas une transcription",
         "source": {
             "video": calibration["source_video"],

@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use auto_sheet_model::{
+use autogamme_model::{
     Manifest, TabDocument, TabDocumentNote, Tuning, CELLS_PER_BEAT, MAX_FRET, STANDARD_TUNING,
 };
 use guitarpro::audio::midi::MidiChannel;
@@ -29,7 +29,7 @@ const GP5_VERSION: (u8, u8, u8) = (5, 1, 0);
 /// Frettes déclarées dans la piste.
 const FRET_COUNT: u8 = MAX_FRET as u8;
 
-/// Programme MIDI « guitare classique » (0-indexé), comme le moteur auto_sheet.
+/// Programme MIDI « guitare classique » (0-indexé), comme le moteur autogamme.
 const GUITAR_PROGRAM: i32 = 24;
 
 /// Nombre de cordes du moteur, de la plus grave à la plus aiguë.
@@ -174,7 +174,7 @@ fn title_for(directory: &Path, manifest: Option<&Manifest>) -> String {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
         })
-        .unwrap_or_else(|| "auto_sheet".to_owned())
+        .unwrap_or_else(|| "autogamme".to_owned())
 }
 
 /// Tempo du manifeste, puis de la durée de case, puis 120 BPM.

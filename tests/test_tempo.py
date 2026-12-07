@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from auto_sheet.tempo import cell_duration_from_audio, meter_from_audio
+from autogamme.tempo import cell_duration_from_audio, meter_from_audio
 
 
 def _click_track(path: Path, bpm: float = 120.0, seconds: float = 10.0, sr: int = 22050) -> Path:

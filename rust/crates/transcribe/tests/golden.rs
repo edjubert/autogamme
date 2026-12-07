@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
-use auto_sheet_model::MidiNote;
-use auto_sheet_transcribe::transcribe;
+use autogamme_model::MidiNote;
+use autogamme_transcribe::transcribe;
 use serde_json::Value;
 
 fn fixture(name: &str) -> PathBuf {

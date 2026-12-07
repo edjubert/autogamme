@@ -52,7 +52,7 @@ fn run() -> Result<()> {
         std::path::Path::new(&input)
             .file_stem()
             .map(|stem| stem.to_string_lossy().to_string())
-            .unwrap_or_else(|| "auto_sheet".to_owned())
+            .unwrap_or_else(|| "autogamme".to_owned())
     });
 
     let song = gp5::build_song(&doc, &title);

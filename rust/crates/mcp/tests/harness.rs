@@ -1,8 +1,8 @@
-//! Harnais d'intégration : lance le binaire `auto-sheet-mcp`, dialogue en
+//! Harnais d'intégration : lance le binaire `autogamme-mcp`, dialogue en
 //! JSON-RPC sur stdin/stdout et vérifie les réponses, comme un client MCP.
 //!
 //! Chaque test travaille dans un dossier temporaire qui sert de
-//! `AUTO_SHEET_WORKSPACE`, avec une copie de `rust/fixtures/expected_tablature.json`.
+//! `AUTOGAMME_WORKSPACE`, avec une copie de `rust/fixtures/expected_tablature.json`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -20,10 +20,10 @@ struct Serveur {
 
 impl Serveur {
     fn new(workspace: &Path, env: &[(&str, &str)]) -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_auto-sheet-mcp"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_autogamme-mcp"));
         command
-            .env("AUTO_SHEET_WORKSPACE", workspace)
-            .env_remove("AUTO_SHEET_CLI")
+            .env("AUTOGAMME_WORKSPACE", workspace)
+            .env_remove("AUTOGAMME_CLI")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -136,7 +136,7 @@ impl Bac {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
         let path =
-            std::env::temp_dir().join(format!("auto-sheet-mcp-{tag}-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("autogamme-mcp-{tag}-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).expect("dossier temporaire");
         Self(path)
@@ -168,7 +168,7 @@ fn initialize_puis_liste_des_outils() {
     let mut serveur = Serveur::new(bac.path(), &[]);
     let initialized = serveur.initialize();
     assert_eq!(initialized["protocolVersion"], "2025-06-18");
-    assert_eq!(initialized["serverInfo"]["name"], "auto-sheet-mcp");
+    assert_eq!(initialized["serverInfo"]["name"], "autogamme-mcp");
     assert_eq!(
         initialized["capabilities"]["tools"]["listChanged"],
         json!(false)
@@ -444,7 +444,7 @@ fn generate_remonte_l_erreur_du_cli_introuvable() {
     std::fs::write(bac.path().join("morceau.wav"), b"pas de l'audio").expect("source locale");
     let mut serveur = Serveur::new(
         bac.path(),
-        &[("AUTO_SHEET_CLI", "/nonexistent/auto-sheet-cli")],
+        &[("AUTOGAMME_CLI", "/nonexistent/autogamme")],
     );
     serveur.initialize();
     let resultat = serveur.tool(
@@ -453,7 +453,7 @@ fn generate_remonte_l_erreur_du_cli_introuvable() {
     );
     let message = erreur(&resultat);
     assert!(message.contains("introuvable"), "{message}");
-    assert!(message.contains("AUTO_SHEET_CLI"), "{message}");
+    assert!(message.contains("AUTOGAMME_CLI"), "{message}");
 }
 
 #[test]

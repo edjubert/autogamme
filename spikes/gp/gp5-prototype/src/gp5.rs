@@ -18,7 +18,7 @@ pub const GP5_VERSION: (u8, u8, u8) = (5, 1, 0);
 /// Numéro de frette maximale déclarée dans la piste.
 const FRET_COUNT: u8 = 24;
 
-/// Programme MIDI « guitare classique » (0-indexé), comme le moteur auto_sheet.
+/// Programme MIDI « guitare classique » (0-indexé), comme le moteur autogamme.
 const GUITAR_PROGRAM: i32 = 24;
 
 /// Une note relue dans le fichier, replacée sur la grille du document.

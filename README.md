@@ -1,9 +1,8 @@
 # Autogamme
 
-Autogamme (anciennement `auto_sheet`) transcrit une vidéo YouTube de guitare
-classique en partition (MusicXML) et en tablature, en local. Projet personnel,
-sans objectif de commercialisation ; les noms internes des paquets et binaires
-restent `auto_sheet` pour l'instant.
+Autogamme transcrit une vidéo YouTube de guitare classique en partition
+(MusicXML) et en tablature, en local. Projet personnel, sans objectif de
+commercialisation.
 
 Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → MusicXML + tablature`,
 ou `fichier audio local → MIDI → MusicXML + tablature`.
@@ -47,15 +46,15 @@ partition/tablature sont disponibles.
 ## Utilisation
 
 ```bash
-auto_sheet "https://www.youtube.com/watch?v=..." --out mon_morceau
+autogamme "https://www.youtube.com/watch?v=..." --out mon_morceau
 # ou avec un fichier audio local
-auto_sheet mon_morceau.wav --out mon_morceau
+autogamme mon_morceau.wav --out mon_morceau
 
 # avec un accordage spécifique (6 hauteurs, corde grave -> aiguë)
-auto_sheet mon_morceau.wav --out koyunbaba --tuning D2,A2,D3,A3,D4,F4
+autogamme mon_morceau.wav --out koyunbaba --tuning D2,A2,D3,A3,D4,F4
 
 # recalculer une génération existante avec un autre accordage, sans re-transcrire
-auto_sheet --rerender koyunbaba --tuning D2,A2,D3,A3,D4,F4
+autogamme --rerender koyunbaba --tuning D2,A2,D3,A3,D4,F4
 ```
 
 L'accordage est enregistré dans `manifest.json` (`tuning`, hauteurs MIDI) et
@@ -85,7 +84,7 @@ Produits dans le dossier de sortie :
 
 ## Application macOS (SwiftUI)
 
-Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
+Une app native encapsule le moteur : `app/Autogamme` (package SwiftPM).
 
 - Barre latérale : Recherche (URL + bouton Générer), Historique, Favoris,
   Accordeur (vue par défaut), Réglages.
@@ -97,13 +96,13 @@ Une app native encapsule le moteur : `app/AutoSheetApp` (package SwiftPM).
   son « bip »), au choix dans la barre de lecture, avec slider et curseur
   synchronisé sur la tablature.
 - Accordeur : tap AVAudioEngine et suivi de hauteur partagé avec l'app iOS
-  (`PitchTracker` dans `AutoSheetCore` : autocorrélation normalisée, filtre
+  (`PitchTracker` dans `AutogammeCore` : autocorrélation normalisée, filtre
   médian, hystérésis de note), accordages personnalisés (création, modification,
   suppression) avec la liste des morceaux qui les utilisent.
 - Vue détail : menu « Regénérer » (recalculer la tablature/partition avec
   l'accordage courant, ou relancer la transcription depuis l'audio conservé,
   titre préservé via `--title`).
-- Données : `~/Library/Application Support/auto_sheet/` (history.json,
+- Données : `~/Library/Application Support/autogamme/` (history.json,
   tunings.json, settings.json, generations/).
 
 Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
@@ -112,13 +111,13 @@ Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
 Lancement depuis le terminal (Xcode n'est pas nécessaire) :
 
 ```bash
-cd app/AutoSheetApp
+cd app/Autogamme
 ./scripts/run.sh              # build release, remplace l'instance en cours, ouvre l'app
 ./scripts/run.sh --debug      # build debug, plus rapide en développement
 ./scripts/run.sh --console    # exécute au premier plan, logs dans le terminal (Ctrl-C)
 ```
 
-`./scripts/make_app.sh` fabrique seulement le bundle `AutoSheetApp.app` si tu
+`./scripts/make_app.sh` fabrique seulement le bundle `Autogamme.app` si tu
 veux l'ouvrir à la main. Le build seul se fait avec `swift build`.
 
 Le bundle est nécessaire : un exécutable SwiftPM nu s'affiche mais ne devient

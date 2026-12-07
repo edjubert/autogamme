@@ -9,8 +9,8 @@
 
 use std::collections::BTreeMap;
 
-use auto_sheet_fingering::{optimize, FingeringOptions};
-use auto_sheet_model::{TabNote, Tuning};
+use autogamme_fingering::{optimize, FingeringOptions};
+use autogamme_model::{TabNote, Tuning};
 
 const KOYUNBABA: &str = include_str!("fixtures/koyunbaba.json");
 const PORRO: &str = include_str!("fixtures/porro.json");
@@ -20,7 +20,7 @@ const MIN_TRAVEL_GAIN: f64 = 0.15;
 
 fn fixture(raw: &str) -> (Vec<TabNote>, Tuning) {
     let value: serde_json::Value = serde_json::from_str(raw).expect("fixture JSON");
-    let mut tuning = auto_sheet_model::STANDARD_TUNING;
+    let mut tuning = autogamme_model::STANDARD_TUNING;
     for (index, item) in value["tuning"]
         .as_array()
         .expect("accordage")

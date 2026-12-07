@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use auto_sheet_model::{Grid, TabNote, STANDARD_TUNING};
-use auto_sheet_render::tab_to_pdf;
+use autogamme_model::{Grid, TabNote, STANDARD_TUNING};
+use autogamme_render::tab_to_pdf;
 use printpdf::lopdf;
 use printpdf::lopdf::content::Operation;
 use printpdf::lopdf::Object;
@@ -107,7 +107,7 @@ fn open_string_notes() -> Vec<TabNote> {
 
 #[test]
 fn pdf_starts_with_header_and_overwrites() -> anyhow::Result<()> {
-    let out = std::env::temp_dir().join("auto_sheet_render_tab.pdf");
+    let out = std::env::temp_dir().join("autogamme_render_tab.pdf");
     let grid = Grid::uniform(0.125);
     let notes = open_string_notes();
 
@@ -149,7 +149,7 @@ fn pdf_starts_with_header_and_overwrites() -> anyhow::Result<()> {
 
 #[test]
 fn systems_paginate_and_skip_empty_ones() -> anyhow::Result<()> {
-    let out = std::env::temp_dir().join("auto_sheet_render_tab_pages.pdf");
+    let out = std::env::temp_dir().join("autogamme_render_tab_pages.pdf");
     let grid = Grid::uniform(0.125);
     // 4/4 : 32 cases par système. Dix systèmes, dont un vide (case 96) sauté.
     let notes: Vec<TabNote> = (0..10)
@@ -179,7 +179,7 @@ fn systems_paginate_and_skip_empty_ones() -> anyhow::Result<()> {
 
 #[test]
 fn empty_tablature_still_writes_a_page() -> anyhow::Result<()> {
-    let out = std::env::temp_dir().join("auto_sheet_render_tab_empty.pdf");
+    let out = std::env::temp_dir().join("autogamme_render_tab_empty.pdf");
     tab_to_pdf(
         &[],
         &Grid::uniform(0.125),
@@ -204,7 +204,7 @@ fn fixtures_are_available() {
 
 #[test]
 fn harmonic_notes_draw_a_diamond_before_the_fret() -> anyhow::Result<()> {
-    let out = std::env::temp_dir().join("auto_sheet_render_tab_harmonics.pdf");
+    let out = std::env::temp_dir().join("autogamme_render_tab_harmonics.pdf");
     let grid = Grid::uniform(0.125);
     let note = |harmonic: bool| TabNote {
         start: 0.0,
@@ -270,7 +270,7 @@ fn harmonic_notes_draw_a_diamond_before_the_fret() -> anyhow::Result<()> {
 
 #[test]
 fn long_titles_shrink_then_truncate() -> anyhow::Result<()> {
-    let out = std::env::temp_dir().join("auto_sheet_render_tab_title.pdf");
+    let out = std::env::temp_dir().join("autogamme_render_tab_title.pdf");
     let grid = Grid::uniform(0.125);
     let notes = open_string_notes();
 

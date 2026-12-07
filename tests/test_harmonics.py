@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from auto_sheet.harmonics import detect_harmonics
-from auto_sheet.tab import TabNote, render_tab
+from autogamme.harmonics import detect_harmonics
+from autogamme.tab import TabNote, render_tab
 
 
 def _write_audio(path: Path, samples: np.ndarray, sr: int = 22050) -> Path:

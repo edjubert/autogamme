@@ -1,5 +1,5 @@
 [package]
-name = "auto-sheet-model"
+name = "autogamme-model"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

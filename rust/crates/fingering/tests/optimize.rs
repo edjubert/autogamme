@@ -4,9 +4,9 @@
 
 use std::path::Path;
 
-use auto_sheet_fingering::{optimize, FingeringOptions};
-use auto_sheet_model::{read_midi, Grid, TabNote, Tuning, STANDARD_TUNING};
-use auto_sheet_tab::extract_notes;
+use autogamme_fingering::{optimize, FingeringOptions};
+use autogamme_model::{read_midi, Grid, TabNote, Tuning, STANDARD_TUNING};
+use autogamme_tab::extract_notes;
 
 fn note(cell: i64, pitch: i32, string: usize, fret: i32) -> TabNote {
     TabNote {

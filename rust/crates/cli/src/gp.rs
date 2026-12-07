@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use auto_sheet_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT, STANDARD_TUNING};
+use autogamme_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT, STANDARD_TUNING};
 use guitarpro::model::legacy::key_signature::{Duration, DURATION_QUARTER_TIME};
 use guitarpro::{NoteType, Song, TimeSignature, Track};
 

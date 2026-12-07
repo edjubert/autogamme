@@ -1,10 +1,10 @@
 //! Tests d'intégration du crate tab : comparaison aux fixtures d'or produites
-//! par le moteur Python (src/auto_sheet/tab.py).
+//! par le moteur Python (src/autogamme/tab.py).
 
 use std::path::PathBuf;
 
-use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
-use auto_sheet_tab::{
+use autogamme_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
+use autogamme_tab::{
     assign_string_fret, build_cells, estimate_cell_duration, extract_notes, render_ascii,
 };
 

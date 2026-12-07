@@ -1,11 +1,11 @@
 [package]
-name = "auto-sheet-transcribe"
+name = "autogamme-transcribe"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-auto-sheet-model = { path = "../model" }
+autogamme-model = { path = "../model" }
 anyhow.workspace = true
 ndarray = "0.16"
 # Version épinglée : les binaires ONNX Runtime téléchargés par `ort` doivent

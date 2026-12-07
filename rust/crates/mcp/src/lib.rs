@@ -1,10 +1,10 @@
-//! Serveur MCP local pour piloter auto_sheet depuis un client IA.
+//! Serveur MCP local pour piloter autogamme depuis un client IA.
 //!
 //! JSON-RPC 2.0 sur stdio (une requête par ligne) : `initialize`, `tools/list`
 //! et `tools/call`. Les outils délèguent la génération au binaire
-//! `auto-sheet-cli` et éditent `tablature.json` en direct.
+//! `autogamme` et éditent `tablature.json` en direct.
 //!
-//! Accès fichiers limité à `AUTO_SHEET_WORKSPACE` (ou au dossier courant),
+//! Accès fichiers limité à `AUTOGAMME_WORKSPACE` (ou au dossier courant),
 //! chemins canonicalisés puis vérifiés. Aucune commande shell arbitraire.
 
 pub mod args;

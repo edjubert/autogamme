@@ -1,6 +1,6 @@
 # Moteur Rust (portage en cours)
 
-Portage du moteur Python `src/auto_sheet` vers un binaire unique. Le moteur
+Portage du moteur Python `src/autogamme` vers un binaire unique. Le moteur
 Python reste la référence de comportement tant que la parité n'est pas validée.
 
 ## Organisation
@@ -13,7 +13,7 @@ Python reste la référence de comportement tant que la parité n'est pas valid�
 | `musicxml` | partition MusicXML sans music21 | fait |
 | `audio` | décodage, beats, mesure | fait |
 | `transcribe` | Basic Pitch ONNX (CQT incluse dans le graphe) | fait |
-| `cli` | orchestration `auto_sheet` | fait |
+| `cli` | orchestration `autogamme` | fait |
 
 ## Commandes
 
@@ -23,18 +23,18 @@ cargo test --workspace
 cargo build --release
 
 # utilisation directe
-./target/release/auto-sheet-cli --help
-./scripts/auto_sheet.sh --help        # build + lance depuis n'importe où
+./target/release/autogamme --help
+./scripts/autogamme.sh --help        # build + lance depuis n'importe où
 
 # installation dans ~/.cargo/bin
 cargo install --path crates/cli
 
 # exemples
-./target/release/auto-sheet-cli "https://www.youtube.com/watch?v=..." --out sortie
-./target/release/auto-sheet-cli morceau.wav --out sortie --tuning D2,A2,D3,A3,D4,F4
-./target/release/auto-sheet-cli --rerender sortie --tuning E2,A2,D3,G3,B3,E4
-./target/release/auto-sheet-cli --render-tab sortie
-./target/release/auto-sheet-cli --no-fingering morceau.wav --out sortie   # doigté glouton historique
+./target/release/autogamme "https://www.youtube.com/watch?v=..." --out sortie
+./target/release/autogamme morceau.wav --out sortie --tuning D2,A2,D3,A3,D4,F4
+./target/release/autogamme --rerender sortie --tuning E2,A2,D3,G3,B3,E4
+./target/release/autogamme --render-tab sortie
+./target/release/autogamme --no-fingering morceau.wav --out sortie   # doigté glouton historique
 ```
 
 Prérequis : `yt-dlp` et `ffmpeg` pour les URL, `verovio` (Homebrew) pour

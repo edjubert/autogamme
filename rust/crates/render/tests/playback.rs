@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
-use auto_sheet_render::write_playback_midi;
+use autogamme_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
+use autogamme_render::write_playback_midi;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -19,7 +19,7 @@ fn fixtures() -> PathBuf {
 
 /// Notes de tablature de `tiny.mid`, placées sur une grille uniforme de 0,125 s.
 fn tab_notes(midi: &[MidiNote], grid: &Grid) -> Vec<TabNote> {
-    auto_sheet_tab::extract_notes(midi, &STANDARD_TUNING, grid)
+    autogamme_tab::extract_notes(midi, &STANDARD_TUNING, grid)
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn playback_midi_matches_reference_notes() -> Result<()> {
     let notes = tab_notes(&midi_notes, &grid);
     assert_eq!(notes.len(), midi_notes.len(), "notes de tablature");
 
-    let out = std::env::temp_dir().join("auto_sheet_render_playback.mid");
+    let out = std::env::temp_dir().join("autogamme_render_playback.mid");
     write_playback_midi(&notes, &grid, &STANDARD_TUNING, &out)?;
 
     let produced = read_midi(&out)?;
@@ -70,7 +70,7 @@ fn playback_extends_short_notes_to_sixty_percent_of_the_cell() -> Result<()> {
         harmonic: false,
     }];
 
-    let out = std::env::temp_dir().join("auto_sheet_render_playback_short.mid");
+    let out = std::env::temp_dir().join("autogamme_render_playback_short.mid");
     write_playback_midi(&notes, &grid, &STANDARD_TUNING, &out)?;
 
     let produced = read_midi(&out)?;
@@ -89,7 +89,7 @@ fn playback_extends_short_notes_to_sixty_percent_of_the_cell() -> Result<()> {
 
 #[test]
 fn overlapping_same_pitch_notes_are_clipped() -> Result<()> {
-    use auto_sheet_model::{TabNote, Tuning};
+    use autogamme_model::{TabNote, Tuning};
     let grid = Grid::uniform(0.25);
     let tuning: Tuning = [40, 45, 50, 55, 59, 64];
     let notes = vec![
@@ -98,7 +98,7 @@ fn overlapping_same_pitch_notes_are_clipped() -> Result<()> {
     ];
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("clip.mid");
-    auto_sheet_render::write_playback_midi(&notes, &grid, &tuning, &path)?;
+    autogamme_render::write_playback_midi(&notes, &grid, &tuning, &path)?;
     let played = read_midi(&path)?;
     let mut sorted = played.clone();
     sorted.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap());

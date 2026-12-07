@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512" role="img" aria-labelledby="t">
-  <title id="t">auto_sheet — note-guitare</title>
+  <title id="t">autogamme — note-guitare</title>
   <g fill="none" stroke="#0F172A" stroke-linecap="round" stroke-linejoin="round">
     <!-- contour de caisse : éclisse gauche, échancrure, bas de caisse -->
     <path d="M132 74 C104 72 84 92 86 114 C88 130 108 136 104 150 C100 164 78 172 80 196 C82 220 108 234 134 228" stroke-width="9"/>

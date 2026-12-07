@@ -1,4 +1,4 @@
-//! Types partagés du moteur auto_sheet : grille rythmique, notes de tablature,
+//! Types partagés du moteur autogamme : grille rythmique, notes de tablature,
 //! accordages, manifeste et document éditable (`tablature.json`).
 //!
 //! Ce crate est le contrat entre les autres crates du workspace. Ne pas changer

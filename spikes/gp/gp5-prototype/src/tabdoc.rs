@@ -1,4 +1,4 @@
-//! Lecture du document éditable `tablature.json` (contrat `auto_sheet_model::TabDocument`).
+//! Lecture du document éditable `tablature.json` (contrat `autogamme_model::TabDocument`).
 //!
 //! Le prototype ne dépend pas du workspace Rust : la structure est recopiée ici
 //! pour garder le spike autonome (cargo build depuis spikes/gp/gp5-prototype).
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
-/// Cases (doubles croches) par temps, comme `auto_sheet_model::CELLS_PER_BEAT`.
+/// Cases (doubles croches) par temps, comme `autogamme_model::CELLS_PER_BEAT`.
 pub const CELLS_PER_BEAT: i64 = 4;
 
 /// Durée d'une noire en ticks Guitar Pro (`DURATION_QUARTER_TIME`).

@@ -1,5 +1,5 @@
 {
-  "name": "autosheet-alphatab-spike",
+  "name": "autogamme-alphatab-spike",
   "private": true,
   "version": "0.0.0",
   "description": "Spike : rendu et lecture d'une tablature GP5 avec alphaTab dans une WKWebView",

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{bail, Result};
-use auto_sheet_model::{Grid, TabDocument, TabNote, Tuning, MAX_FRET};
+use autogamme_model::{Grid, TabDocument, TabNote, Tuning, MAX_FRET};
 use serde_json::{json, Value};
 
 use crate::args::{
@@ -65,7 +65,7 @@ pub fn read(args: &Arguments, workspace: &Workspace) -> Result<Value> {
             bail!("cell_start ({start}) doit être inférieur ou égal à cell_end ({end})");
         }
     }
-    let mut selected: Vec<&auto_sheet_model::TabDocumentNote> = tab
+    let mut selected: Vec<&autogamme_model::TabDocumentNote> = tab
         .notes
         .iter()
         .filter(|note| cell_start.is_none_or(|start| note.cell >= start))
@@ -433,7 +433,7 @@ pub fn fixture(dir: &Path, notes: &[(i64, usize, i32, bool)]) -> Result<()> {
         notes: notes
             .iter()
             .map(
-                |(cell, string, fret, harmonic)| auto_sheet_model::TabDocumentNote {
+                |(cell, string, fret, harmonic)| autogamme_model::TabDocumentNote {
                     cell: *cell,
                     string: *string,
                     fret: *fret,
@@ -457,7 +457,7 @@ mod tests {
         static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("auto-sheet-mcp-tab-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("autogamme-mcp-tab-{}-{id}", std::process::id()));
         std::fs::create_dir_all(&root).expect("dossier temporaire");
         let workspace = Workspace::new(&root).expect("racine");
         (workspace, root)

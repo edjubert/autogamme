@@ -78,7 +78,7 @@
 
 use std::collections::BTreeMap;
 
-use auto_sheet_model::{Grid, TabNote, Tuning};
+use autogamme_model::{Grid, TabNote, Tuning};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FingeringOptions {

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pretty_midi
 
-from auto_sheet import download, render, tab_pdf, transcribe
-from auto_sheet.cli import main
+from autogamme import download, render, tab_pdf, transcribe
+from autogamme.cli import main
 
 
 def test_homebrew_tools_are_used_with_a_restricted_path(monkeypatch, tmp_path: Path):
@@ -82,4 +82,4 @@ def test_local_source_in_output_and_failed_retry(monkeypatch, tmp_path: Path):
     assert main(arguments) == 1
     assert manifest.read_bytes() == previous_manifest
     assert (tmp_path / "transcription.mid").read_bytes() == previous_midi
-    assert not list(tmp_path.glob(".auto_sheet-*"))
+    assert not list(tmp_path.glob(".autogamme-*"))

@@ -12,7 +12,7 @@
 //! frame 0,3, longueur minimale 127,7 ms (défaut de basic_pitch 0.4), puis le « melodia trick ». Les instants
 //! suivent `model_frames_to_time` (décalage de fenêtre + offset d'alignement).
 //!
-//! Références : `src/auto_sheet/transcribe.py` (moteur Python, via la librairie
+//! Références : `src/autogamme/transcribe.py` (moteur Python, via la librairie
 //! `basic-pitch`) et `spotify/basic-pitch-ts` pour l'implémentation TypeScript.
 //!
 //! La version d'`ort` est épinglée (`=2.0.0-rc.10`, donc ONNX Runtime 1.22 côté
@@ -30,7 +30,7 @@ use ndarray::Array2;
 use ort::session::Session;
 use ort::value::Tensor;
 
-use auto_sheet_model::MidiNote;
+use autogamme_model::MidiNote;
 
 /// Modèle Basic Pitch ICASSP 2022 (Spotify, Apache 2.0), embarqué.
 const NMP_ONNX: &[u8] = include_bytes!("../assets/nmp.onnx");

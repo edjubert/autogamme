@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-from auto_sheet.cli import _render_tab
-from auto_sheet.grid import Grid
-from auto_sheet.tab import TabNote
-from auto_sheet.tablature import (
+from autogamme.cli import _render_tab
+from autogamme.grid import Grid
+from autogamme.tab import TabNote
+from autogamme.tablature import (
     document_from_notes,
     notes_from_document,
     read_document,

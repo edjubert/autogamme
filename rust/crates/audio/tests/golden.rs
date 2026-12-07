@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use auto_sheet_audio::{analyse_rhythm, beat_times, decode_mono, meter};
+use autogamme_audio::{analyse_rhythm, beat_times, decode_mono, meter};
 
 const RATE: u32 = 22_050;
 

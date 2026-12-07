@@ -1,5 +1,5 @@
 {
- "schema": "auto-sheet/hand-position-observations/2",
+ "schema": "autogamme/hand-position-observations/2",
  "purpose": "contraintes de position de main gauche pour l'optimiseur de doigté, pas une transcription",
  "source": {
   "video": "https://www.youtube.com/watch?v=S3GhCOWuHjY (Thu Le, Porro), 1920x1080, 25 fps",

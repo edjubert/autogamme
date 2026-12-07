@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pretty_midi
 
-from auto_sheet.playback import write_playback_midi
-from auto_sheet.tab import TUNING, TabNote, extract_notes
+from autogamme.playback import write_playback_midi
+from autogamme.tab import TUNING, TabNote, extract_notes
 
 
 def _source_midi(tmp_path: Path) -> Path:
@@ -50,8 +50,8 @@ def test_playback_is_quantized_on_the_grid(tmp_path: Path):
 
 
 def test_overlapping_same_pitch_notes_are_clipped(tmp_path: Path):
-    from auto_sheet.grid import Grid as RhythmGrid
-    from auto_sheet.playback import playback_from_notes
+    from autogamme.grid import Grid as RhythmGrid
+    from autogamme.playback import playback_from_notes
 
     grid = RhythmGrid(beats=None, cell_duration=0.25)
     notes = [

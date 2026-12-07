@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pretty_midi
 
-from auto_sheet.tab import (
+from autogamme.tab import (
     CELLS_PER_LINE,
     MAX_FRET,
     TUNING,

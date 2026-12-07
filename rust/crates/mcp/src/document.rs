@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use auto_sheet_model::{TabDocument, TabDocumentNote, MAX_FRET};
+use autogamme_model::{TabDocument, TabDocumentNote, MAX_FRET};
 
 /// Nom du document éditable dans un dossier de génération.
 pub const TABLATURE: &str = "tablature.json";
@@ -104,7 +104,7 @@ mod tests {
         static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path =
-            std::env::temp_dir().join(format!("auto-sheet-mcp-doc-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("autogamme-mcp-doc-{}-{id}", std::process::id()));
         std::fs::create_dir_all(&path).expect("dossier temporaire");
         path
     }

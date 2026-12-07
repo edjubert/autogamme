@@ -1,6 +1,6 @@
 //! Attribution corde/frette, extraction des notes de tablature et rendu ASCII.
 //!
-//! Port de src/auto_sheet/tab.py :
+//! Port de src/autogamme/tab.py :
 //! - assign_string_fret : frette la plus basse possible, cordes déjà utilisées
 //!   exclues (une corde par note simultanée), None si hors tessiture.
 //! - extract_notes : regroupe les notes MIDI par case via la grille, ne garde
@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use auto_sheet_model::{Grid, MidiNote, TabNote, Tuning, CELLS_PER_BEAT, MAX_FRET};
+use autogamme_model::{Grid, MidiNote, TabNote, Tuning, CELLS_PER_BEAT, MAX_FRET};
 
 /// Nombre de cases par ligne de tablature.
 pub const CELLS_PER_LINE: i64 = 48;
@@ -236,7 +236,7 @@ pub fn render_ascii(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auto_sheet_model::STANDARD_TUNING;
+    use autogamme_model::STANDARD_TUNING;
 
     fn note(cell: i64, pitch: i32, string: usize, fret: i32) -> TabNote {
         TabNote {

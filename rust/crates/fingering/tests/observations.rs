@@ -4,10 +4,10 @@
 //! décimales, avec une confiance et une dispersion. Elles ne disent rien des
 //! cordes : elles ne pèsent que sur la position retenue par le Viterbi.
 
-use auto_sheet_fingering::{
+use autogamme_fingering::{
     optimize, optimize_with_observations, solve, FingeringOptions, HandObservation,
 };
-use auto_sheet_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
+use autogamme_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
 use serde_json::Value;
 
 const PORRO_VIDEO: &str = include_str!("fixtures/porro-video.json");
@@ -232,7 +232,7 @@ fn porro_video() -> PorroVideo {
 /// Attaques couvertes par une fenêtre, et part de celles dont la position
 /// retenue est à moins de deux frettes de l'observation.
 fn agreement(
-    result: &auto_sheet_fingering::Fingering,
+    result: &autogamme_fingering::Fingering,
     grid: &Grid,
     windows: &[HandObservation],
 ) -> (usize, usize) {

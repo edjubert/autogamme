@@ -1,4 +1,4 @@
-//! Résolution et exécution du CLI `auto-sheet-cli`.
+//! Résolution et exécution du CLI `autogamme`.
 //!
 //! Aucune commande shell : le binaire est lancé directement avec une liste
 //! d'arguments, sans passer par `/bin/sh`.
@@ -12,9 +12,9 @@ use anyhow::{bail, Context, Result};
 /// D'où vient le binaire utilisé, pour le diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
-    /// `AUTO_SHEET_CLI`.
+    /// `AUTOGAMME_CLI`.
     Env,
-    /// `../../target/release/auto-sheet-cli` relatif au crate.
+    /// `../../target/release/autogamme` relatif au crate.
     LocalBuild,
     /// Recherche dans le `PATH`.
     Path,
@@ -28,9 +28,9 @@ pub struct CliCommand {
 }
 
 impl CliCommand {
-    /// `AUTO_SHEET_CLI`, puis le build local, puis le `PATH`.
+    /// `AUTOGAMME_CLI`, puis le build local, puis le `PATH`.
     pub fn resolve() -> Self {
-        if let Some(value) = std::env::var_os("AUTO_SHEET_CLI") {
+        if let Some(value) = std::env::var_os("AUTOGAMME_CLI") {
             if !value.is_empty() {
                 return Self {
                     program: PathBuf::from(value),
@@ -39,7 +39,7 @@ impl CliCommand {
             }
         }
         let local =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/auto-sheet-cli");
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/autogamme");
         if local.is_file() {
             return Self {
                 program: local,
@@ -47,7 +47,7 @@ impl CliCommand {
             };
         }
         Self {
-            program: PathBuf::from("auto-sheet-cli"),
+            program: PathBuf::from("autogamme"),
             origin: Origin::Path,
         }
     }
@@ -69,7 +69,7 @@ impl CliCommand {
             .output()
             .with_context(|| {
                 format!(
-                    "auto-sheet-cli introuvable ou non exécutable : {} (définir AUTO_SHEET_CLI)",
+                    "autogamme introuvable ou non exécutable : {} (définir AUTOGAMME_CLI)",
                     self.program.display()
                 )
             })?;
@@ -77,7 +77,7 @@ impl CliCommand {
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
         if !output.status.success() {
             bail!(
-                "auto-sheet-cli a échoué ({} ) : {}",
+                "autogamme a échoué ({} ) : {}",
                 output.status,
                 tail(&stderr, 1200)
             );

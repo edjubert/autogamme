@@ -1,13 +1,13 @@
-# auto-sheet-mcp
+# autogamme-mcp
 
-Serveur MCP local en Rust pour piloter le moteur auto_sheet depuis un client
+Serveur MCP local en Rust pour piloter le moteur autogamme depuis un client
 IA (Claude Desktop, Cursor, Zed, un agent maison). JSON-RPC 2.0 sur stdio, une
 requête JSON par ligne, rien d'autre sur stdout (les diagnostics vont sur
 stderr).
 
 Deux familles d'outils :
 
-- ceux qui délèguent au CLI `auto-sheet-cli` : chapitres, génération,
+- ceux qui délèguent au CLI `autogamme` : chapitres, génération,
   rerender, rendu depuis `tablature.json`
 - ceux qui lisent et écrivent `tablature.json` directement : lecture filtrée,
   édition des notes, statistiques, revue des passages suspects, exports
@@ -16,8 +16,8 @@ Deux familles d'outils :
 
 ```bash
 cd rust
-cargo build --release -p auto-sheet-mcp
-# binaire : rust/target/release/auto-sheet-mcp
+cargo build --release -p autogamme-mcp
+# binaire : rust/target/release/autogamme-mcp
 ```
 
 ## Configuration client MCP
@@ -27,11 +27,11 @@ Configuration type (`mcpServers`) :
 ```json
 {
   "mcpServers": {
-    "auto-sheet": {
-      "command": "/Users/moi/auto_sheet/rust/target/release/auto-sheet-mcp",
+    "autogamme": {
+      "command": "/Users/moi/autogamme/rust/target/release/autogamme-mcp",
       "env": {
-        "AUTO_SHEET_WORKSPACE": "/Users/moi/Musique/auto_sheet",
-        "AUTO_SHEET_CLI": "/Users/moi/auto_sheet/rust/target/release/auto-sheet-cli"
+        "AUTOGAMME_WORKSPACE": "/Users/moi/Musique/autogamme",
+        "AUTOGAMME_CLI": "/Users/moi/autogamme/rust/target/release/autogamme"
       }
     }
   }
@@ -40,10 +40,10 @@ Configuration type (`mcpServers`) :
 
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
-| `AUTO_SHEET_WORKSPACE` | racine autorisée pour toutes les lectures et écritures | dossier courant du serveur |
-| `AUTO_SHEET_CLI` | chemin du binaire `auto-sheet-cli` | `../../target/release/auto-sheet-cli` relatif au crate, sinon `auto-sheet-cli` dans le `PATH` |
+| `AUTOGAMME_WORKSPACE` | racine autorisée pour toutes les lectures et écritures | dossier courant du serveur |
+| `AUTOGAMME_CLI` | chemin du binaire `autogamme` | `../../target/release/autogamme` relatif au crate, sinon `autogamme` dans le `PATH` |
 
-Les chemins passés aux outils sont relatifs à `AUTO_SHEET_WORKSPACE` (ou
+Les chemins passés aux outils sont relatifs à `AUTOGAMME_WORKSPACE` (ou
 absolus, mais alors ils doivent rester sous cette racine). Ils sont
 canonicalisés puis vérifiés : `..`, les liens symboliques et les chemins hors
 racine sont refusés. Aucune commande shell n'est exécutée, le CLI est lancé
@@ -53,7 +53,7 @@ directement avec une liste d'arguments.
 
 | Outil | Effet |
 | --- | --- |
-| `chapters_list(url)` | `auto-sheet-cli --chapters` et renvoie le tableau JSON des chapitres |
+| `chapters_list(url)` | `autogamme --chapters` et renvoie le tableau JSON des chapitres |
 | `generate(source, out, tuning?, chapter?, fingering?)` | génération complète, renvoie le résumé du manifeste (titre, `noteCount`, `bpm`, chemins) |
 | `rerender(dir, tuning?, fingering?, observations?)` | relance `--rerender`, renvoie le résumé du manifeste |
 | `render_tab(dir)` | relance `--render-tab` après édition de `tablature.json` |
@@ -95,7 +95,7 @@ Entrée (une ligne par requête) :
 Réponses (contenu des `content[0].text` abrégé) :
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"auto-sheet-mcp","version":"0.1.0"},"instructions":"…"}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"autogamme-mcp","version":"0.1.0"},"instructions":"…"}}
 {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"chapters_list","description":"…","inputSchema":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}}]}}
 {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\n  \"bpm\": 120.0,\n  \"densityPer10s\": 22.9,\n  \"noteCount\": 6,\n  \"medianFret\": 0.0,\n  \"maxFret\": 0,\n  \"notesAbove12\": 0,\n  \"handMovement\": {\n    \"total\": 0,\n    \"max\": 0\n  }\n}"}],"isError":false}}
 {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"action\": \"added\",\n  \"note\": {\n    \"cell\": 2,\n    \"string\": 3,\n    \"fret\": 7,\n    \"harmonic\": false\n  },\n  \"noteCount\": 7\n}"}],"isError":false}}
@@ -113,7 +113,7 @@ chapters_list -> generate(chapter=N) -> review -> tablature_read(cell_start, cel
 
 ```bash
 cd rust
-cargo test -p auto-sheet-mcp
+cargo test -p autogamme-mcp
 ```
 
 `tests/harness.rs` lance le binaire, dialogue en JSON-RPC sur stdin/stdout et

@@ -5,8 +5,8 @@ import pretty_midi
 import pytest
 from music21 import converter, tempo
 
-from auto_sheet.render import musicxml_to_svg
-from auto_sheet.score import midi_to_musicxml
+from autogamme.render import musicxml_to_svg
+from autogamme.score import midi_to_musicxml
 
 
 def test_score_uses_the_estimated_tempo_for_the_note_grid(tmp_path: Path):

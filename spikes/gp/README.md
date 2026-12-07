@@ -181,7 +181,7 @@ verdict     : OK, alphaTab rend la tablature dans une WKWebView
    par HTTP. Dans le spike, la page est servie par un petit serveur local. Un
    `loadHTMLString(_:baseURL:)` en `file://` n'a pas été testé et a de bonnes
    chances de bloquer le worker : il faudra servir la page par un
-   `WKURLSchemeHandler` dédié (`autosheet://`) ou un serveur local.
+   `WKURLSchemeHandler` dédié (`autogamme://`) ou un serveur local.
 2. **Modèles d'en-tête.** À l'import d'un GP5, alphaTab met les modèles en
    minuscules (`%title%`) alors que sa substitution attend `%TITLE%` : sans
    correction, aucun titre ne s'affiche. La page repart des modèles par défaut

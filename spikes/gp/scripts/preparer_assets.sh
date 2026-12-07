@@ -26,5 +26,5 @@ if [ -f "$SOURCE" ]; then
 elif [ -f "$DESTINATION" ]; then
   echo "MusicXML déjà présente : $DESTINATION"
 else
-  echo "pas de MusicXML : lancez une génération auto_sheet puis relancez ce script" >&2
+  echo "pas de MusicXML : lancez une génération autogamme puis relancez ce script" >&2
 fi

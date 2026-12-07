@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 64" width="272" height="64" role="img" aria-labelledby="t">
-  <title id="t">auto_sheet</title>
+  <title id="t">autogamme</title>
   <!-- V1: tablature lines (6 strings) broken by a fret number, with a note head -->
   <g id="icon" stroke="#3B82F6" stroke-width="3" stroke-linecap="round" fill="none">
     <path d="M4 12H60M4 20H60M4 28H24M44 28H60M4 36H60M4 44H60M4 52H60"/>

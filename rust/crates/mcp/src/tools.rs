@@ -2,14 +2,14 @@
 //! appels `tools/call`.
 //!
 //! Les outils qui délèguent au CLI (`chapters_list`, `generate`, `rerender`,
-//! `render_tab`) lancent `auto-sheet-cli` sans shell. Les autres lisent ou
+//! `render_tab`) lancent `autogamme` sans shell. Les autres lisent ou
 //! écrivent `tablature.json` directement.
 
 use std::ffi::OsString;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use auto_sheet_model::Manifest;
+use autogamme_model::Manifest;
 use serde_json::{json, Map, Value};
 
 use crate::args::{
@@ -48,12 +48,12 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": "generate",
-            "description": "Lance auto-sheet-cli sur une source (URL YouTube ou fichier audio) et renvoie le résumé du manifeste.",
+            "description": "Lance autogamme sur une source (URL YouTube ou fichier audio) et renvoie le résumé du manifeste.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "source": {"type": "string", "description": "URL YouTube ou chemin audio relatif à AUTO_SHEET_WORKSPACE."},
-                    "out": {"type": "string", "description": "Dossier de sortie, relatif à AUTO_SHEET_WORKSPACE."},
+                    "source": {"type": "string", "description": "URL YouTube ou chemin audio relatif à AUTOGAMME_WORKSPACE."},
+                    "out": {"type": "string", "description": "Dossier de sortie, relatif à AUTOGAMME_WORKSPACE."},
                     "tuning": {"type": "string", "description": "Accordage 6 hauteurs grave -> aigu, ex. E2,A2,D3,G3,B3,E4."},
                     "chapter": {"type": "integer", "description": "Numéro de chapitre à transcrire (à partir de 1)."},
                     "fingering": {"type": "boolean", "description": "false pour le doigté glouton historique (--no-fingering)."}

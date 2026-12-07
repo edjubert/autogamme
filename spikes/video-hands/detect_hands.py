@@ -272,7 +272,7 @@ def main() -> None:
 
     summary = build_summary(observations, n_frames, n_hand_any, n_hand_two, n_selected, drift_shifts)
     payload = {
-        "schema": "auto-sheet/hand-position-observations/1",
+        "schema": "autogamme/hand-position-observations/1",
         "purpose": "contraintes de position de main gauche pour l'optimiseur de doigté, pas une transcription",
         "source": {
             "video": calibration.get("source_video"),

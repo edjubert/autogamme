@@ -3,13 +3,13 @@
 use std::io::{self, BufWriter};
 use std::process::ExitCode;
 
-use auto_sheet_mcp::{server, Workspace};
+use autogamme_mcp::{server, Workspace};
 
 fn main() -> ExitCode {
     let workspace = match Workspace::from_env() {
         Ok(workspace) => workspace,
         Err(error) => {
-            eprintln!("auto-sheet-mcp : {error:#}");
+            eprintln!("autogamme-mcp : {error:#}");
             return ExitCode::FAILURE;
         }
     };
@@ -18,7 +18,7 @@ fn main() -> ExitCode {
     match server::serve(stdin, stdout, &workspace) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("auto-sheet-mcp : {error:#}");
+            eprintln!("autogamme-mcp : {error:#}");
             ExitCode::FAILURE
         }
     }

@@ -12,10 +12,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use auto_sheet_model::{
+use autogamme_model::{
     read_midi, Grid, TabDocument, TabDocumentNote, TabNote, Tuning, STANDARD_TUNING,
 };
-use auto_sheet_musicxml::{to_musicxml, write_musicxml};
+use autogamme_musicxml::{to_musicxml, write_musicxml};
 
 /// Accordage Koyunbaba : D A D A D F (ré grave à fa aigu).
 const KOYUNBABA: Tuning = [38, 45, 50, 57, 62, 65];
@@ -101,7 +101,7 @@ fn assert_tiny_score(xml: &str) {
 
 /// Écrit le fichier et vérifie qu'il est bien formé (xmllint si disponible).
 fn write_and_validate(xml: &str, name: &str) {
-    let path = std::env::temp_dir().join(format!("auto_sheet_{}_{}.xml", std::process::id(), name));
+    let path = std::env::temp_dir().join(format!("autogamme_{}_{}.xml", std::process::id(), name));
     std::fs::write(&path, xml).expect("écriture du MusicXML temporaire");
     let output = Command::new("xmllint").arg("--noout").arg(&path).output();
     match output {
@@ -128,7 +128,7 @@ fn tiny_midi_from_golden_document() {
 fn tiny_midi_written_to_file() {
     let (notes, grid, tuning) = golden_notes();
     let out = std::env::temp_dir().join(format!(
-        "auto_sheet_musicxml_{}/partition.musicxml",
+        "autogamme_musicxml_{}/partition.musicxml",
         std::process::id()
     ));
     write_musicxml(&notes, &grid, &tuning, TITLE, 120.0, 4, &out).expect("écriture");

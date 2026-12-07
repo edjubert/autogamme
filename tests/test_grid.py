@@ -1,6 +1,6 @@
 """Tests de la grille temporelle (uniforme et carte de beats)."""
 
-from auto_sheet.grid import Grid
+from autogamme.grid import Grid
 
 
 def test_uniform_grid_roundtrip():
@@ -38,7 +38,7 @@ def test_local_tempo_follows_beats():
 def test_notes_before_first_beat_land_in_cell_zero():
     import pretty_midi
 
-    from auto_sheet.tab import extract_notes
+    from autogamme.tab import extract_notes
 
     grid = Grid(beats=[1.0, 1.5, 2.0])
     midi = pretty_midi.PrettyMIDI()

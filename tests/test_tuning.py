@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pretty_midi
 
-from auto_sheet.cli import _rerender
-from auto_sheet.playback import write_playback_midi
-from auto_sheet.tab import assign_string_fret, extract_notes, render_tab
+from autogamme.cli import _rerender
+from autogamme.playback import write_playback_midi
+from autogamme.tab import assign_string_fret, extract_notes, render_tab
 
 KOYUNBABA = [38, 45, 50, 57, 62, 65]  # D2 A2 D3 A3 D4 F4
 

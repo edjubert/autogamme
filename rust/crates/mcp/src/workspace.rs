@@ -1,5 +1,5 @@
 //! Bac à sable des chemins : tout accès fichier des outils reste sous
-//! `AUTO_SHEET_WORKSPACE` (ou le dossier courant à défaut).
+//! `AUTOGAMME_WORKSPACE` (ou le dossier courant à défaut).
 //!
 //! Les chemins reçus du client sont relatifs à cette racine, ou absolus. Dans
 //! les deux cas ils sont canonicalisés avant vérification : une traversée
@@ -16,9 +16,9 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Racine issue de `AUTO_SHEET_WORKSPACE`, sinon le dossier courant.
+    /// Racine issue de `AUTOGAMME_WORKSPACE`, sinon le dossier courant.
     pub fn from_env() -> Result<Self> {
-        match std::env::var_os("AUTO_SHEET_WORKSPACE") {
+        match std::env::var_os("AUTOGAMME_WORKSPACE") {
             Some(value) if !value.is_empty() => Self::new(Path::new(&value)),
             _ => {
                 let current = std::env::current_dir().context("dossier courant illisible")?;
@@ -147,7 +147,7 @@ mod tests {
         static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path =
-            std::env::temp_dir().join(format!("auto-sheet-mcp-ws-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("autogamme-mcp-ws-{}-{id}", std::process::id()));
         std::fs::create_dir_all(&path).expect("dossier temporaire");
         path.canonicalize().expect("canonicalisation")
     }

@@ -1,7 +1,7 @@
 //! Structure du MusicXML : accords, silences, mesures vides, en-tête.
 
-use auto_sheet_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
-use auto_sheet_musicxml::to_musicxml;
+use autogamme_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
+use autogamme_musicxml::to_musicxml;
 
 fn count(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()

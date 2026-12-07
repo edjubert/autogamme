@@ -1,6 +1,6 @@
 //! Génération du MusicXML de partition (remplace music21).
 //!
-//! Contrat (voir src/auto_sheet/score.py) : une partie "Guitar", nom
+//! Contrat (voir src/autogamme/score.py) : une partie "Guitar", nom
 //! d'instrument "Guitare (scordatura D A D A D F)" si l'accordage n'est pas le
 //! classique, tempo (per-minute), signature de mesure beats_per_bar/4, titre
 //! dans movement-title, notes quantifiées sur la grille (une note par (case,
@@ -40,7 +40,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use auto_sheet_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT, STANDARD_TUNING};
+use autogamme_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT, STANDARD_TUNING};
 
 /// Divisions par temps : une case (double croche) = une division.
 const DIVISIONS: i64 = CELLS_PER_BEAT;
@@ -217,7 +217,7 @@ fn render(score: &Score, layout: Layout) -> String {
     }
     line(&mut xml, 1, "<identification>");
     line(&mut xml, 2, "<encoding>");
-    line(&mut xml, 3, "<software>auto_sheet</software>");
+    line(&mut xml, 3, "<software>autogamme</software>");
     line(&mut xml, 2, "</encoding>");
     line(&mut xml, 1, "</identification>");
 

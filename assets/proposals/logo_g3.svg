@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 64" width="272" height="64" role="img" aria-labelledby="t">
-  <title id="t">auto_sheet</title>
+  <title id="t">autogamme</title>
   <!-- G3: detailed version (large size). Flag = classical headstock with two slots; fret ticks on the neck, rosette ring -->
   <g id="icon" stroke-linecap="round" stroke-linejoin="round">
     <path d="M32 28C40 28 43 32 42 37C41 41 38 42 38 44C38 46 49 47 49 54C49 60 41 61 32 61C23 61 15 60 15 54C15 47 26 46 26 44C26 42 23 41 22 37C21 32 24 28 32 28Z" fill="none" stroke="#3B82F6" stroke-width="2"/>

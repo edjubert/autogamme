@@ -13,10 +13,10 @@ use crate::workspace::Workspace;
 pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 
 /// Consignes renvoyées dans `initialize`.
-const INSTRUCTIONS: &str = "Serveur local auto_sheet. Enchaînement typique : chapters_list pour \
+const INSTRUCTIONS: &str = "Serveur local autogamme. Enchaînement typique : chapters_list pour \
 repérer un chapitre, generate pour produire une génération, tablature_read puis tablature_stats \
 ou review pour audit, tablature_set_note / remove_note / move_note pour corriger, render_tab puis \
-export pour vérifier les sorties. Tous les chemins sont relatifs à AUTO_SHEET_WORKSPACE.";
+export pour vérifier les sorties. Tous les chemins sont relatifs à AUTOGAMME_WORKSPACE.";
 
 /// Sert le protocole jusqu'à la fermeture de l'entrée standard.
 pub fn serve<R: BufRead, W: Write>(
@@ -116,7 +116,7 @@ mod tests {
         let response = handle(line, &workspace()).expect("réponse");
         let value: serde_json::Value = serde_json::from_str(&response).expect("JSON");
         assert_eq!(value["result"]["protocolVersion"], "2024-11-05");
-        assert_eq!(value["result"]["serverInfo"]["name"], "auto-sheet-mcp");
+        assert_eq!(value["result"]["serverInfo"]["name"], "autogamme-mcp");
         assert!(value["result"]["capabilities"]["tools"].is_object());
     }
 

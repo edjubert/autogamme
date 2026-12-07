@@ -1,13 +1,13 @@
 [package]
-name = "auto-sheet-fingering"
+name = "autogamme-fingering"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-auto-sheet-model = { path = "../model" }
+autogamme-model = { path = "../model" }
 anyhow.workspace = true
 
 [dev-dependencies]
-auto-sheet-tab = { path = "../tab" }
+autogamme-tab = { path = "../tab" }
 serde_json.workspace = true

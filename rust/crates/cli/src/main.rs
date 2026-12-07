@@ -1,4 +1,4 @@
-//! CLI auto_sheet : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
+//! CLI autogamme : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
 
 mod chapters;
 mod gp;
@@ -13,13 +13,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use auto_sheet_audio::analyse_rhythm;
-use auto_sheet_fingering::HandObservation;
-use auto_sheet_model::{
+use autogamme_audio::analyse_rhythm;
+use autogamme_fingering::HandObservation;
+use autogamme_model::{
     read_midi, Grid, Manifest, ManifestFiles, MidiNote, TabDocument, TabDocumentNote, TabNote,
     Tuning, STANDARD_TUNING,
 };
-use auto_sheet_tab::extract_notes;
+use autogamme_tab::extract_notes;
 use clap::Parser;
 use serde_json::Value;
 
@@ -39,7 +39,7 @@ const PRODUCT_NAMES: [&str; 9] = [
 ];
 
 #[derive(Parser, Debug)]
-#[command(name = "auto_sheet", version, about = "Transcription guitare -> partition et tablature")]
+#[command(name = "autogamme", version, about = "Transcription guitare -> partition et tablature")]
 struct Cli {
     /// URL YouTube ou chemin d'un fichier audio local
     source: Option<String>,
@@ -67,10 +67,10 @@ struct Cli {
     /// Fenêtres de position de main (observations vidéo, JSON) pour contraindre le doigté
     #[arg(long)]
     observations: Option<PathBuf>,
-    /// Crée une archive .autosheet (zip) d'une génération existante
+    /// Crée une archive .autogamme (zip) d'une génération existante
     #[arg(long, value_name = "DIR")]
     bundle: Option<PathBuf>,
-    /// Fichier .autosheet à écrire avec --bundle
+    /// Fichier .autogamme à écrire avec --bundle
     #[arg(long, value_name = "FILE")]
     bundle_out: Option<PathBuf>,
     /// Poids des observations vidéo dans le doigté (défaut 1 si --observations)
@@ -129,7 +129,7 @@ fn main() -> Result<()> {
         let out = cli
             .bundle_out
             .as_deref()
-            .context("--bundle requiert --bundle-out <fichier.autosheet>")?;
+            .context("--bundle requiert --bundle-out <fichier.autogamme>")?;
         return bundle_generation(directory, out);
     }
     if cli.chapters {
@@ -355,8 +355,8 @@ fn generate(
         };
 
         println!("Transcription de {} ...", audio.display());
-        let samples = auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE)?;
-        let midi_notes = auto_sheet_transcribe::transcribe(&samples, SAMPLE_RATE)?;
+        let samples = autogamme_audio::decode_mono(&audio, SAMPLE_RATE)?;
+        let midi_notes = autogamme_transcribe::transcribe(&samples, SAMPLE_RATE)?;
         let (grid, beats_per_bar) = rhythm(&samples, &midi_notes);
         let tuning = tuning.unwrap_or(STANDARD_TUNING);
         let notes = place_notes(
@@ -506,7 +506,7 @@ fn rhythm(samples: &[f32], midi_notes: &[MidiNote]) -> (Grid, u8) {
     // Repli identique au moteur Python : grille uniforme déduite des attaques MIDI.
     let onsets: Vec<f64> = midi_notes.iter().map(|note| note.start).collect();
     (
-        Grid::uniform(auto_sheet_tab::estimate_cell_duration(&onsets)),
+        Grid::uniform(autogamme_tab::estimate_cell_duration(&onsets)),
         4,
     )
 }
@@ -809,13 +809,13 @@ fn render_outputs(
     let midi = directory.join("transcription.mid");
     write_midi(midi_notes, bpm, &midi)?;
     let playback = directory.join("lecture.mid");
-    auto_sheet_render::write_playback_midi(notes, grid, tuning, &playback)?;
+    autogamme_render::write_playback_midi(notes, grid, tuning, &playback)?;
     let musicxml = directory.join("partition.musicxml");
-    auto_sheet_musicxml::write_musicxml(notes, grid, tuning, title, bpm, beats_per_bar, &musicxml)?;
+    autogamme_musicxml::write_musicxml(notes, grid, tuning, title, bpm, beats_per_bar, &musicxml)?;
     let svg = directory.join("partition.svg");
     let svg_written = render_svg(&musicxml, &svg);
     let tab_musicxml = directory.join("tablature.musicxml");
-    auto_sheet_musicxml::write_tab_musicxml(
+    autogamme_musicxml::write_tab_musicxml(
         notes,
         grid,
         tuning,
@@ -829,10 +829,10 @@ fn render_outputs(
     let tab = directory.join("tablature.tab");
     fs::write(
         &tab,
-        auto_sheet_tab::render_ascii(notes, tuning, Some(beats_per_bar), bpm),
+        autogamme_tab::render_ascii(notes, tuning, Some(beats_per_bar), bpm),
     )?;
     let tab_pdf = directory.join("tablature.pdf");
-    auto_sheet_render::tab_to_pdf(notes, grid, tuning, beats_per_bar, title, &tab_pdf)?;
+    autogamme_render::tab_to_pdf(notes, grid, tuning, beats_per_bar, title, &tab_pdf)?;
     let tab_json = directory.join("tablature.json");
     write_tab_document(&tab_json, notes, grid, tuning, beats_per_bar)?;
 
@@ -974,12 +974,12 @@ fn place_notes(
     if !fingering {
         return notes;
     }
-    let mut options = auto_sheet_fingering::FingeringOptions::default();
+    let mut options = autogamme_fingering::FingeringOptions::default();
     options.observation_weight = observation_weight;
     if observations.is_empty() {
-        auto_sheet_fingering::optimize(&notes, tuning, &options)
+        autogamme_fingering::optimize(&notes, tuning, &options)
     } else {
-        auto_sheet_fingering::optimize_with_observations(
+        autogamme_fingering::optimize_with_observations(
             &notes,
             tuning,
             &options,
@@ -1012,17 +1012,17 @@ fn rerender(
         .map(|name| directory.join(name))
         .filter(|path| path.is_file())
     {
-        Some(audio) => match auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE) {
+        Some(audio) => match autogamme_audio::decode_mono(&audio, SAMPLE_RATE) {
             Ok(samples) => rhythm(&samples, &midi_notes),
             Err(_) => (
-                Grid::uniform(auto_sheet_tab::estimate_cell_duration(
+                Grid::uniform(autogamme_tab::estimate_cell_duration(
                     &midi_notes.iter().map(|note| note.start).collect::<Vec<_>>(),
                 )),
                 manifest.beats_per_bar.unwrap_or(4),
             ),
         },
         None => (
-            Grid::uniform(auto_sheet_tab::estimate_cell_duration(
+            Grid::uniform(autogamme_tab::estimate_cell_duration(
                 &midi_notes.iter().map(|note| note.start).collect::<Vec<_>>(),
             )),
             manifest.beats_per_bar.unwrap_or(4),
@@ -1084,9 +1084,9 @@ fn render_tab(directory: &Path) -> Result<()> {
     let tab = staging.join("tablature.tab");
     fs::write(
         &tab,
-        auto_sheet_tab::render_ascii(&notes, &tuning, Some(beats_per_bar), bpm),
+        autogamme_tab::render_ascii(&notes, &tuning, Some(beats_per_bar), bpm),
     )?;
-    auto_sheet_render::tab_to_pdf(
+    autogamme_render::tab_to_pdf(
         &notes,
         &grid,
         &tuning,
@@ -1094,8 +1094,8 @@ fn render_tab(directory: &Path) -> Result<()> {
         &manifest.title,
         &staging.join("tablature.pdf"),
     )?;
-    auto_sheet_render::write_playback_midi(&notes, &grid, &tuning, &staging.join("lecture.mid"))?;
-    auto_sheet_musicxml::write_tab_musicxml(
+    autogamme_render::write_playback_midi(&notes, &grid, &tuning, &staging.join("lecture.mid"))?;
+    autogamme_musicxml::write_tab_musicxml(
         &notes,
         &grid,
         &tuning,
@@ -1175,7 +1175,7 @@ fn manifest_names(manifest: &Manifest) -> Vec<String> {
 
 fn staging_dir(parent: &Path) -> Result<PathBuf> {
     fs::create_dir_all(parent).with_context(|| format!("création de {}", parent.display()))?;
-    let directory = parent.join(format!(".auto_sheet-{}", std::process::id()));
+    let directory = parent.join(format!(".autogamme-{}", std::process::id()));
     if directory.exists() {
         fs::remove_dir_all(&directory)?;
     }
@@ -1239,10 +1239,10 @@ mod tests {
 
     #[test]
     fn chapters_flag_takes_the_url_before_or_after() {
-        let before = cli(&["auto-sheet", "--chapters", "https://youtu.be/x"]);
+        let before = cli(&["autogamme", "--chapters", "https://youtu.be/x"]);
         assert!(before.chapters);
         assert_eq!(before.source.as_deref(), Some("https://youtu.be/x"));
-        let after = cli(&["auto-sheet", "https://youtu.be/x", "--chapters"]);
+        let after = cli(&["autogamme", "https://youtu.be/x", "--chapters"]);
         assert!(after.chapters);
         assert_eq!(after.source.as_deref(), Some("https://youtu.be/x"));
         assert!(validate_args(&before).is_ok());
@@ -1251,14 +1251,14 @@ mod tests {
 
     #[test]
     fn chapter_is_parsed_and_validated() {
-        let parsed = cli(&["auto-sheet", "https://youtu.be/x", "--chapter", "2"]);
+        let parsed = cli(&["autogamme", "https://youtu.be/x", "--chapter", "2"]);
         assert_eq!(parsed.chapter, Some(2));
         assert!(validate_args(&parsed).is_ok());
     }
 
     #[test]
     fn chapter_without_source_is_rejected() {
-        let parsed = cli(&["auto-sheet", "--chapter", "2"]);
+        let parsed = cli(&["autogamme", "--chapter", "2"]);
         let error = validate_args(&parsed).unwrap_err().to_string();
         assert!(error.contains("--chapter requiert une source"), "{error}");
     }
@@ -1266,7 +1266,7 @@ mod tests {
     #[test]
     fn chapter_and_chapters_are_incompatible() {
         let parsed = cli(&[
-            "auto-sheet",
+            "autogamme",
             "https://youtu.be/x",
             "--chapters",
             "--chapter",
@@ -1279,7 +1279,7 @@ mod tests {
     #[test]
     fn thumbnails_flag_requires_chapters() {
         let parsed = cli(&[
-            "auto-sheet",
+            "autogamme",
             "--chapters",
             "https://youtu.be/x",
             "--thumbnails",
@@ -1289,7 +1289,7 @@ mod tests {
         assert!(validate_args(&parsed).is_ok());
 
         let alone = cli(&[
-            "auto-sheet",
+            "autogamme",
             "https://youtu.be/x",
             "--thumbnails",
             "vignettes",
@@ -1384,7 +1384,7 @@ mod tests {
         );
 
         // Le MIDI de transcription porte les mêmes hauteurs que la tablature.
-        let midi_notes = auto_sheet_model::read_midi(&out.join("transcription.mid")).unwrap();
+        let midi_notes = autogamme_model::read_midi(&out.join("transcription.mid")).unwrap();
         let pitches: Vec<i32> = midi_notes.iter().map(|note| note.pitch).collect();
         assert_eq!(pitches, vec![43, 50, 55, 59, 62, 67]);
     }
@@ -1413,7 +1413,7 @@ mod tests {
     #[test]
     fn import_gp_takes_the_flag_and_refuses_a_source() {
         let parsed = cli(&[
-            "auto-sheet",
+            "autogamme",
             "--import-gp",
             "morceau.gp5",
             "--out",
@@ -1422,12 +1422,12 @@ mod tests {
         assert_eq!(parsed.import_gp.as_deref(), Some(Path::new("morceau.gp5")));
         assert!(validate_args(&parsed).is_ok());
 
-        let with_source = cli(&["auto-sheet", "morceau.wav", "--import-gp", "morceau.gp5"]);
+        let with_source = cli(&["autogamme", "morceau.wav", "--import-gp", "morceau.gp5"]);
         let error = validate_args(&with_source).unwrap_err().to_string();
         assert!(error.contains("remplace la source"), "{error}");
 
         let with_tuning = cli(&[
-            "auto-sheet",
+            "autogamme",
             "--import-gp",
             "morceau.gp5",
             "--tuning",
@@ -1475,7 +1475,7 @@ fn load_observations(path: &Path) -> Result<Vec<HandObservation>> {
 }
 
 
-/// Crée une archive `.autosheet` (zip) d'une génération, à envoyer par AirDrop.
+/// Crée une archive `.autogamme` (zip) d'une génération, à envoyer par AirDrop.
 fn bundle_generation(directory: &Path, out: &Path) -> Result<()> {
     use std::io::Write;
     use zip::write::SimpleFileOptions;
@@ -1528,7 +1528,7 @@ mod bundle_tests {
         std::fs::write(directory.path().join("manifest.json"), b"{}").unwrap();
         std::fs::write(directory.path().join("audio.wav"), b"data").unwrap();
         std::fs::write(directory.path().join(".hidden"), b"x").unwrap();
-        let out = directory.path().join("export.autosheet");
+        let out = directory.path().join("export.autogamme");
         bundle_generation(directory.path(), &out).unwrap();
 
         let file = std::fs::File::open(&out).unwrap();

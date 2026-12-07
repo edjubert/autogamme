@@ -1,13 +1,13 @@
 [package]
-name = "auto-sheet-mcp"
+name = "autogamme-mcp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-auto-sheet-model = { path = "../model" }
-auto-sheet-tab = { path = "../tab" }
-auto-sheet-fingering = { path = "../fingering" }
+autogamme-model = { path = "../model" }
+autogamme-tab = { path = "../tab" }
+autogamme-fingering = { path = "../fingering" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

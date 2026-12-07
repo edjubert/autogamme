@@ -1,17 +1,17 @@
 [package]
-name = "auto-sheet-cli"
+name = "autogamme"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-auto-sheet-model = { path = "../model" }
-auto-sheet-tab = { path = "../tab" }
-auto-sheet-fingering = { path = "../fingering" }
-auto-sheet-render = { path = "../render" }
-auto-sheet-musicxml = { path = "../musicxml" }
-auto-sheet-audio = { path = "../audio" }
-auto-sheet-transcribe = { path = "../transcribe" }
+autogamme-model = { path = "../model" }
+autogamme-tab = { path = "../tab" }
+autogamme-fingering = { path = "../fingering" }
+autogamme-render = { path = "../render" }
+autogamme-musicxml = { path = "../musicxml" }
+autogamme-audio = { path = "../audio" }
+autogamme-transcribe = { path = "../transcribe" }
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
 guitarpro = "0.6.1"

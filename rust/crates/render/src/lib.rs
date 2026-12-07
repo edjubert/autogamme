@@ -20,7 +20,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use auto_sheet_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT};
+use autogamme_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT};
 use midly::num::{u15, u24, u28, u4, u7};
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
 use printpdf::path::{PaintMode, WindingOrder};
@@ -256,7 +256,7 @@ pub fn tab_to_pdf(
         bold: &bold,
     };
 
-    let names = auto_sheet_tab::tuning_names(tuning);
+    let names = autogamme_tab::tuning_names(tuning);
     let mut previous_bpm: Option<f64> = None;
     for (drawn, system) in systems.iter().copied().enumerate() {
         let row_in_page = drawn as i64 % systems_per_page;
