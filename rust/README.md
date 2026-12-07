@@ -21,7 +21,23 @@ Python reste la référence de comportement tant que la parité n'est pas valid�
 cd rust
 cargo test --workspace
 cargo build --release
+
+# utilisation directe
+./target/release/auto-sheet-cli --help
+./scripts/auto_sheet.sh --help        # build + lance depuis n'importe où
+
+# installation dans ~/.cargo/bin
+cargo install --path crates/cli
+
+# exemples
+./target/release/auto-sheet-cli "https://www.youtube.com/watch?v=..." --out sortie
+./target/release/auto-sheet-cli morceau.wav --out sortie --tuning D2,A2,D3,A3,D4,F4
+./target/release/auto-sheet-cli --rerender sortie --tuning E2,A2,D3,G3,B3,E4
+./target/release/auto-sheet-cli --render-tab sortie
 ```
+
+Prérequis : `yt-dlp` et `ffmpeg` pour les URL, `verovio` (Homebrew) pour
+`partition.svg`.
 
 Le CLI reproduira les options du moteur Python (`--out`, `--title`, `--tuning`,
 `--rerender`, `--render-tab`, `--detect-harmonics`) et les mêmes fichiers de
