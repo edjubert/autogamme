@@ -189,11 +189,6 @@ const FRET_BASELINE: f64 = 2.5;
 const DIAMOND_W: f64 = 3.0;
 const DIAMOND_GAP: f64 = 1.0;
 
-/// Noms de notes, indexés par classe de hauteur.
-const NOTE_NAMES: [&str; 12] = [
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-];
-
 /// Écrit le PDF de tablature.
 pub fn tab_to_pdf(
     notes: &[TabNote],
@@ -243,7 +238,7 @@ pub fn tab_to_pdf(
         bold: &bold,
     };
 
-    let names = string_names(tuning);
+    let names = auto_sheet_tab::tuning_names(tuning);
     let mut previous_bpm: Option<f64> = None;
     for (drawn, system) in systems.iter().copied().enumerate() {
         let row_in_page = drawn as i64 % systems_per_page;
@@ -288,7 +283,7 @@ pub fn tab_to_pdf(
         for row in 0..6 {
             let y = y_top - row as f64 * LINE_GAP;
             painter.line(MARGIN + LABEL_W, y, PAGE_W - MARGIN, y, 0.7, 0.2);
-            painter.text(names[5 - row], 8.0, MARGIN, y - 3.0, false, 0.0);
+            painter.text(&names[5 - row], 8.0, MARGIN, y - 3.0, false, 0.0);
         }
         // Barres verticales : temps fins, mesures épaisses.
         for beat in 0..=cells_per_system / CELLS_PER_BEAT {
@@ -373,20 +368,6 @@ fn title_layout(title: &str) -> (String, f64) {
     let mut shown: String = title.chars().take(TITLE_MAX_CHARS - 1).collect();
     shown.push('…');
     (shown, TITLE_SMALL_SIZE)
-}
-
-/// Noms des cordes, de la plus grave à la plus aiguë (mi aigu en minuscule).
-// TODO(portage) : remplacer par auto_sheet_tab::tuning_names dès que le crate
-// tab expose tuning_names et build_cells, pour ne plus dupliquer cette logique.
-fn string_names(tuning: &Tuning) -> [&'static str; 6] {
-    let mut names = [""; 6];
-    for (index, pitch) in tuning.iter().enumerate() {
-        names[index] = NOTE_NAMES[pitch.rem_euclid(12) as usize];
-    }
-    if names[5] == "E" {
-        names[5] = "e";
-    }
-    names
 }
 
 /// Largeur approchée d'un texte en Helvetica, en points.

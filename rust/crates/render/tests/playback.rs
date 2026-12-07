@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, MAX_FRET, STANDARD_TUNING};
+use auto_sheet_model::{read_midi, Grid, MidiNote, TabNote, STANDARD_TUNING};
 use auto_sheet_render::write_playback_midi;
 use serde::Deserialize;
 
@@ -18,35 +18,8 @@ fn fixtures() -> PathBuf {
 }
 
 /// Notes de tablature de `tiny.mid`, placées sur une grille uniforme de 0,125 s.
-///
-/// La référence est `auto_sheet_tab::extract_notes`. Tant que ce crate est un
-/// stub (`todo!()`), on retombe sur le même mapping pour ce cas simple : une
-/// note par case, frette = hauteur - corde à vide la plus grave.
 fn tab_notes(midi: &[MidiNote], grid: &Grid) -> Vec<TabNote> {
-    if let Ok(notes) =
-        std::panic::catch_unwind(|| auto_sheet_tab::extract_notes(midi, &STANDARD_TUNING, grid))
-    {
-        return notes;
-    }
-    midi.iter()
-        .filter_map(|note| {
-            let (string, fret) = (0..STANDARD_TUNING.len())
-                .filter_map(|string| {
-                    let fret = note.pitch - STANDARD_TUNING[string];
-                    (0..=MAX_FRET).contains(&fret).then_some((string, fret))
-                })
-                .min_by_key(|(string, fret)| (*fret, *string))?;
-            Some(TabNote {
-                start: note.start,
-                end: note.end,
-                pitch: note.pitch,
-                string,
-                fret,
-                cell: grid.cell_for_time(note.start).max(0),
-                harmonic: false,
-            })
-        })
-        .collect()
+    auto_sheet_tab::extract_notes(midi, &STANDARD_TUNING, grid)
 }
 
 #[test]
