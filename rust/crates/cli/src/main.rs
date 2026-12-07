@@ -2,6 +2,7 @@
 
 mod chapters;
 mod gp;
+mod gp_export;
 mod thumbnails;
 
 use std::collections::BTreeMap;
@@ -90,6 +91,12 @@ struct Cli {
     /// Génère depuis un fichier Guitar Pro 3/4/5, sans audio ni transcription
     #[arg(long, value_name = "FICHIER.gp3|gp4|gp5")]
     import_gp: Option<PathBuf>,
+    /// Exporte une génération existante en fichier Guitar Pro 5
+    #[arg(long, value_name = "DIR")]
+    export_gp: Option<PathBuf>,
+    /// Fichier .gp5 à écrire avec --export-gp
+    #[arg(long, value_name = "FICHIER.gp5")]
+    gp_out: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -110,6 +117,13 @@ fn main() -> Result<()> {
     }
     if let Some(path) = cli.import_gp.as_deref() {
         return import_gp(path, &cli.out, cli.title.as_deref());
+    }
+    if let Some(directory) = cli.export_gp.as_deref() {
+        let out = cli
+            .gp_out
+            .as_deref()
+            .context("--export-gp requiert --gp-out <fichier.gp5>")?;
+        return export_gp(directory, out);
     }
     if let Some(directory) = cli.bundle.as_deref() {
         let out = cli
@@ -168,6 +182,28 @@ fn validate_args(cli: &Cli) -> Result<()> {
     }
     if cli.chapters && cli.chapter.is_some() {
         bail!("--chapters et --chapter sont incompatibles");
+    }
+    if cli.export_gp.is_some() {
+        if cli.gp_out.is_none() {
+            bail!("--export-gp requiert --gp-out <fichier.gp5>");
+        }
+        if cli.source.is_some() {
+            bail!("--export-gp lit une génération existante, ne donnez pas d'URL ni de fichier audio");
+        }
+        if cli.import_gp.is_some() {
+            bail!("--export-gp ne s'applique pas à --import-gp");
+        }
+        if cli.rerender.is_some() || cli.render_tab.is_some() {
+            bail!("--export-gp ne s'applique ni à --rerender ni à --render-tab");
+        }
+        if cli.chapters || cli.chapter.is_some() {
+            bail!("--export-gp ne s'applique ni à --chapters ni à --chapter");
+        }
+        if cli.bundle.is_some() {
+            bail!("--export-gp ne s'applique pas à --bundle");
+        }
+    } else if cli.gp_out.is_some() {
+        bail!("--gp-out ne s'applique qu'à --export-gp");
     }
     if cli.chapters && (cli.rerender.is_some() || cli.render_tab.is_some()) {
         bail!("--chapters ne s'applique pas à --rerender ni à --render-tab");
@@ -454,6 +490,13 @@ fn import_gp(source: &Path, out_dir: &Path, title_override: Option<&str>) -> Res
             Err(error)
         }
     }
+}
+
+/// Écrit la génération `directory` en `.gp5` et imprime le chemin produit.
+fn export_gp(directory: &Path, out: &Path) -> Result<()> {
+    let written = gp_export::export(directory, out)?;
+    println!("{}", written.path.display());
+    Ok(())
 }
 
 fn rhythm(samples: &[f32], midi_notes: &[MidiNote]) -> (Grid, u8) {

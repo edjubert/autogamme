@@ -17,10 +17,10 @@ use guitarpro::{NoteType, Song, TimeSignature, Track};
 const STRING_COUNT: i64 = 6;
 
 /// Tempo de repli quand le fichier n'en déclare aucun.
-const DEFAULT_BPM: f64 = 120.0;
+pub(crate) const DEFAULT_BPM: f64 = 120.0;
 
 /// Métrique de repli quand le fichier n'a aucun en-tête de mesure.
-const DEFAULT_BEATS_PER_BAR: u8 = 4;
+pub(crate) const DEFAULT_BEATS_PER_BAR: u8 = 4;
 
 /// Ce qu'un fichier Guitar Pro apporte à une génération.
 #[derive(Debug, Clone)]
@@ -117,7 +117,7 @@ fn first_melodic_track(song: &Song) -> Option<&Track> {
 
 /// `Track::strings` numérote les cordes de 1 (aiguë) à 6 (grave), l'accordage
 /// du moteur va de la grave à l'aiguë.
-fn tuning_from_strings(strings: &[(i8, i8)]) -> Result<Tuning> {
+pub(crate) fn tuning_from_strings(strings: &[(i8, i8)]) -> Result<Tuning> {
     if strings.len() as i64 != STRING_COUNT {
         bail!(
             "piste à {} cordes : seules les pistes à {STRING_COUNT} cordes sont importées",
@@ -210,7 +210,7 @@ fn tab_note(note: &guitarpro::Note, cell: i64, tuning: &Tuning, grid: &Grid) -> 
 ///
 /// Un triolet écrit en croche dure deux tiers d'une croche, donc
 /// `times / enters` et non l'inverse.
-fn beat_ticks(duration: &Duration) -> i64 {
+pub(crate) fn beat_ticks(duration: &Duration) -> i64 {
     let value = i64::from(duration.value.max(1));
     let mut ticks = DURATION_QUARTER_TIME * 4 / value;
     if duration.dotted {
