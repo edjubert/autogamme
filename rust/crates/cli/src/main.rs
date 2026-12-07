@@ -62,6 +62,12 @@ struct Cli {
     /// Fenêtres de position de main (observations vidéo, JSON) pour contraindre le doigté
     #[arg(long)]
     observations: Option<PathBuf>,
+    /// Crée une archive .autosheet (zip) d'une génération existante
+    #[arg(long, value_name = "DIR")]
+    bundle: Option<PathBuf>,
+    /// Fichier .autosheet à écrire avec --bundle
+    #[arg(long, value_name = "FILE")]
+    bundle_out: Option<PathBuf>,
     /// Poids des observations vidéo dans le doigté (défaut 1 si --observations)
     #[arg(long)]
     observation_weight: Option<f64>,
@@ -88,6 +94,13 @@ fn main() -> Result<()> {
     };
     if cli.detect_harmonics {
         eprintln!("--detect-harmonics : détection non portée en Rust, option ignorée.");
+    }
+    if let Some(directory) = cli.bundle.as_deref() {
+        let out = cli
+            .bundle_out
+            .as_deref()
+            .context("--bundle requiert --bundle-out <fichier.autosheet>")?;
+        return bundle_generation(directory, out);
     }
     if cli.chapters {
         let source = cli
@@ -1026,4 +1039,72 @@ fn load_observations(path: &Path) -> Result<Vec<HandObservation>> {
             dispersion: window.fret_mad.unwrap_or(0.5),
         })
         .collect())
+}
+
+
+/// Crée une archive `.autosheet` (zip) d'une génération, à envoyer par AirDrop.
+fn bundle_generation(directory: &Path, out: &Path) -> Result<()> {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    use zip::CompressionMethod;
+    use zip::ZipWriter;
+
+    let manifest = directory.join("manifest.json");
+    if !manifest.is_file() {
+        bail!("manifeste introuvable dans {}", directory.display());
+    }
+    if out.exists() {
+        fs::remove_file(out).ok();
+    }
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = fs::File::create(out).with_context(|| format!("création de {}", out.display()))?;
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut entries: Vec<PathBuf> = fs::read_dir(directory)?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    for entry in entries {
+        let Some(name) = entry.file_name().map(|name| name.to_string_lossy().to_string()) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        zip.start_file(name, options)?;
+        let data = fs::read(&entry)?;
+        zip.write_all(&data)?;
+    }
+    zip.finish()?;
+    println!("Archive écrite : {}", out.display());
+    Ok(())
+}
+
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::bundle_generation;
+
+    #[test]
+    fn bundles_a_generation_as_zip() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("manifest.json"), b"{}").unwrap();
+        std::fs::write(directory.path().join("audio.wav"), b"data").unwrap();
+        std::fs::write(directory.path().join(".hidden"), b"x").unwrap();
+        let out = directory.path().join("export.autosheet");
+        bundle_generation(directory.path(), &out).unwrap();
+
+        let file = std::fs::File::open(&out).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let names: Vec<String> = (0..archive.len())
+            .map(|index| archive.by_index(index).unwrap().name().to_string())
+            .collect();
+        assert!(names.contains(&"manifest.json".to_string()));
+        assert!(names.contains(&"audio.wav".to_string()));
+        assert!(!names.iter().any(|name| name.starts_with('.')));
+    }
 }
