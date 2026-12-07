@@ -52,9 +52,12 @@ fn assert_tiny_score(xml: &str) {
     assert!(xml.contains("<midi-program>24</midi-program>"));
     assert!(xml.contains("<midi-channel>1</midi-channel>"));
     assert!(xml.contains("<clef>"));
-    assert!(xml.contains("<sign>G</sign>"));
-    assert!(xml.contains("<line>2</line>"));
-    assert!(xml.contains("<clef-octave-change>-1</clef-octave-change>"));
+    assert!(xml.contains("<sign>TAB</sign>"));
+    assert!(xml.contains("<line>5</line>"));
+    assert!(
+        !xml.contains("<clef-octave-change>"),
+        "la clé de tablature remplace la clé de sol 8vb"
+    );
     assert!(xml.contains("<per-minute>120</per-minute>"));
     assert!(xml.contains("<beat-unit>quarter</beat-unit>"));
     assert!(xml.contains("<sound tempo=\"120\"/>"));
@@ -192,6 +195,6 @@ fn koyunbaba_uses_scordatura_instrument_name() {
     assert!(xml.contains("<part-name>Guitar</part-name>"));
     assert!(xml.contains("<midi-program>24</midi-program>"));
     assert!(xml.contains("<per-minute>132</per-minute>"));
-    assert!(xml.contains("<clef-octave-change>-1</clef-octave-change>"));
+    assert!(xml.contains("<sign>TAB</sign>"));
     assert_eq!(count(&xml, "<pitch>"), 2);
 }
