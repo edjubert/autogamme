@@ -18,6 +18,11 @@ struct TunerView: View {
     @State private var editingTuningId: String?
     @State private var showAddForm = false
 
+    /// Accordage retenu par le picker, accordage classique en repli.
+    private var selectedTuning: Tuning {
+        store.tuning(id: selectedTuningId)
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
@@ -87,10 +92,15 @@ struct TunerView: View {
             selectedTuningId = store.tunings.first { $0.id == preferredID }?.id
                 ?? store.tunings.first?.id ?? Tunings.standard.id
             store.pendingTuningId = nil
+            detector.setTuning(selectedTuning)
             detector.start()
         }
         .onDisappear {
             detector.stop()
+        }
+        // Les hauteurs suivies s'accrochent aux cordes de l'accordage affiché.
+        .onChange(of: selectedTuning) { _, tuning in
+            detector.setTuning(tuning)
         }
     }
 
@@ -137,17 +147,28 @@ private struct TunerReadingView: View {
 
     var body: some View {
         let reading = detector.reading
-        let inTune = reading.map { abs($0.cents) < 10 } ?? false
         VStack(spacing: 24) {
-            Text(reading?.noteName ?? "--")
-                .font(.system(size: 72, weight: .bold, design: .rounded))
-                .foregroundStyle(inTune ? .green : .primary)
-            CentsGauge(cents: reading?.cents)
+            // « Écoute… » remplace la note tant qu'aucune hauteur stable n'est
+            // suivie : silence, bruit, ou corde qui s'éteint.
+            if let name = reading.noteName {
+                Text(name)
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .foregroundStyle(reading.inTune ? .green : .primary)
+            } else {
+                Text("Écoute…")
+                    .font(.title2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(height: 86)
+            }
+            CentsGauge(cents: reading.listening ? nil : reading.cents)
                 .frame(maxWidth: 320)
                 .frame(height: 12)
-            Text(reading.map { String(format: "%.1f Hz", $0.frequency) } ?? "-- Hz")
+            Text(reading.listening ? "-- Hz" : String(format: "%.1f Hz", reading.frequency))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text(reading.listening ? "-- cents" : String(format: "%+.0f cents", reading.cents))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(reading.inTune ? .green : .secondary)
             switch detector.state {
             case .idle, .running:
                 EmptyView()
@@ -198,9 +219,9 @@ private struct TuningRowView: View {
                     .help("Supprimer cet accordage")
                 }
                 HStack(spacing: 4) {
-                    ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { _, pitch in
-                        let current = selected
-                            && detector.reading?.midi.rounded() == Double(pitch)
+                    ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { index, pitch in
+                        // La corde entendue vient du suivi, pas d'un arrondi local.
+                        let current = selected && detector.reading.string == index
                         Text(NoteName.name(from: pitch))
                             .font(.caption)
                             .foregroundStyle(current ? Color.accentColor : Color.secondary)
