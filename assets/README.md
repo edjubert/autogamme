@@ -1,8 +1,21 @@
 # Logo
 
-Direction retenue : une note dont la hampe est le manche et dont le contour
+Direction en place : une note dont la hampe est le manche et dont le contour
 de caisse de guitare classique se dessine à gauche, d'après un croquis de
-l'auteur du projet.
+l'auteur du projet. Elle est contestée et sera remplacée.
+
+Pistes alternatives, aucune retenue à ce jour :
+
+- `logo_alt_v1_monogramme.svg` : A dont la barre transversale est une portée
+  de cinq lignes ambre.
+- `logo_alt_v2_onde.svg` : portée dont les lignes ondulent à gauche et se
+  redressent à droite, ligne médiane ambre.
+- `logo_alt_v3_tondeuse.svg` : tondeuse au-dessus d'une portée coupée, brins
+  recourbés (jeu sur « auto portée »).
+- `planche_finale.png` : les trois à 512 px et 64 px.
+- `planche_icones.png` : rendu en tuile d'application.
+
+La piste note-guitare (v4) n'est plus la cible.
 
 - `logo.svg`: version horizontale (icône + wordmark `auto_sheet`, underscore ambre).
 - `logo_icon.svg`: icône seule, 512×512, fond transparent, lisible en favicon.
