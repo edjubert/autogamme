@@ -2,7 +2,8 @@ import PDFKit
 import SwiftUI
 import WebKit
 
-/// Partition PDF (tablature) affichée avec PDFKit.
+/// PDF affiché avec PDFKit : `partition.pdf` quand il existe, sinon
+/// `tablature.pdf` en repli de la tablature native.
 struct PDFFileView: UIViewRepresentable {
     let url: URL
 
@@ -23,8 +24,8 @@ struct PDFFileView: UIViewRepresentable {
     }
 }
 
-/// Partition SVG (repli quand la tablature PDF manque) dans une WKWebView,
-/// mise à l'échelle de la largeur avec défilement vertical.
+/// Partition SVG (repli quand il n'y a pas de `partition.pdf`) dans une
+/// WKWebView, mise à l'échelle de la largeur avec défilement vertical.
 struct SVGFileView: UIViewRepresentable {
     let url: URL
 
