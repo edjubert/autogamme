@@ -2,17 +2,32 @@
 //!
 //! Contrat (voir src/auto_sheet/score.py) : une partie "Guitar", nom
 //! d'instrument "Guitare (scordatura D A D A D F)" si l'accordage n'est pas le
-//! classique, clé de sol 8vb (clef-octave-change -1), tempo (per-minute),
-//! signature de mesure beats_per_bar/4, titre dans movement-title, notes
-//! quantifiées sur la grille (une note par (case, corde), durées = case).
+//! classique, clé de tablature, tempo (per-minute), signature de mesure
+//! beats_per_bar/4, titre dans movement-title, notes quantifiées sur la grille
+//! (une note par (case, corde), durées = case).
 //!
 //! Divisions = 4 : une case (double croche) vaut une division, un temps en vaut
 //! quatre. Les cases vides d'une mesure sont comblées par des silences d'une
 //! case, une mesure entièrement vide par un silence de mesure.
 //!
 //! Les hauteurs écrites sont les hauteurs des [`TabNote`] (hauteur réelle MIDI),
-//! comme le fait le moteur Python : la clé 8vb porte déjà le décalage d'octave,
-//! on ne transpose pas une seconde fois.
+//! on ne transpose pas : la corde et la frette sont écrites à part, dans
+//! `<technical>`.
+//!
+//! Tablature : les `<attributes>` de la première mesure décrivent une portée à
+//! six cordes (`<staff-details>` avec `<staff-lines>6</staff-lines>` et les six
+//! `<staff-tuning>`, `line 1` = corde la plus grave), la clé est la clé de
+//! tablature (`<sign>TAB</sign>`), et chaque note frettée porte
+//! `<notations><technical>` avec `<fret>` puis `<string>` (numérotation
+//! MusicXML : `string 1` = corde la plus aiguë) et `<harmonic><natural/>` pour
+//! une harmonique naturelle.
+//!
+//! La clé de tablature n'est pas décorative : sans elle, MuseScore 4.7.8 garde
+//! une portée standard, applique quand même `<staff-lines>6</staff-lines>` (d'où
+//! une portée à six lignes) et jette les `<fret>`/`<string>` (il ne les lit que
+//! sur une portée reconnue comme tablature). Avec elle, la même partition
+//! s'ouvre en tablature avec les frettes attendues. Les hauteurs restent dans
+//! `<pitch>`, donc la notation standard est conservée dans le fichier.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -149,7 +164,7 @@ pub fn to_musicxml(
     for bar in 0..bar_count {
         line(&mut xml, 2, &format!("<measure number=\"{}\">", bar + 1));
         if bar == 0 {
-            push_attributes(&mut xml, meter);
+            push_attributes(&mut xml, meter, tuning);
             push_tempo(&mut xml, bpm);
         }
         match bars.get(&bar) {
@@ -195,7 +210,7 @@ fn pitch_parts(pitch: i32) -> (&'static str, Option<i32>, i32) {
     }
 }
 
-fn push_attributes(xml: &mut String, meter: i64) {
+fn push_attributes(xml: &mut String, meter: i64, tuning: &Tuning) {
     line(xml, 3, "<attributes>");
     line(xml, 4, &format!("<divisions>{DIVISIONS}</divisions>"));
     line(xml, 4, "<key>");
@@ -206,11 +221,31 @@ fn push_attributes(xml: &mut String, meter: i64) {
     line(xml, 5, "<beat-type>4</beat-type>");
     line(xml, 4, "</time>");
     line(xml, 4, "<clef>");
-    line(xml, 5, "<sign>G</sign>");
-    line(xml, 5, "<line>2</line>");
-    line(xml, 5, "<clef-octave-change>-1</clef-octave-change>");
+    line(xml, 5, "<sign>TAB</sign>");
+    line(xml, 5, "<line>5</line>");
     line(xml, 4, "</clef>");
+    push_staff_details(xml, tuning);
     line(xml, 3, "</attributes>");
+}
+
+/// `<staff-details>` de la portée à six cordes, `line 1` = corde la plus grave.
+///
+/// Les hauteurs sont celles de l'accordage du document, donc les mêmes que les
+/// `<pitch>` : hauteur écrite = hauteur de la corde + frette.
+fn push_staff_details(xml: &mut String, tuning: &Tuning) {
+    line(xml, 4, "<staff-details>");
+    line(xml, 5, "<staff-lines>6</staff-lines>");
+    for (index, pitch) in tuning.iter().enumerate() {
+        let (step, alter, octave) = pitch_parts(*pitch);
+        line(xml, 5, &format!("<staff-tuning line=\"{}\">", index + 1));
+        line(xml, 6, &format!("<tuning-step>{step}</tuning-step>"));
+        if let Some(alter) = alter {
+            line(xml, 6, &format!("<tuning-alter>{alter}</tuning-alter>"));
+        }
+        line(xml, 6, &format!("<tuning-octave>{octave}</tuning-octave>"));
+        line(xml, 5, "</staff-tuning>");
+    }
+    line(xml, 4, "</staff-details>");
 }
 
 fn push_tempo(xml: &mut String, bpm: f64) {
@@ -252,7 +287,36 @@ fn push_pitch_note(xml: &mut String, note: &TabNote, chord: bool) {
     line(xml, 4, &format!("<instrument id=\"{INSTRUMENT_ID}\"/>"));
     line(xml, 4, "<voice>1</voice>");
     line(xml, 4, &format!("<type>{CELL_TYPE}</type>"));
+    push_technical(xml, note);
     line(xml, 3, "</note>");
+}
+
+/// Numérotation MusicXML de la corde : 1 = la plus aiguë, 6 = la plus grave.
+///
+/// L'index interne d'une [`TabNote`] part de la corde la plus grave (0), d'où
+/// l'inversion. Un index hors des six cordes est ramené dans l'intervalle pour
+/// ne pas écrire une corde inexistante.
+fn string_number(string: usize) -> i32 {
+    (6 - string as i32).clamp(1, 6)
+}
+
+/// Corde, frette et harmonique de la note.
+fn push_technical(xml: &mut String, note: &TabNote) {
+    line(xml, 4, "<notations>");
+    line(xml, 5, "<technical>");
+    if note.harmonic {
+        line(xml, 6, "<harmonic>");
+        line(xml, 7, "<natural/>");
+        line(xml, 6, "</harmonic>");
+    }
+    line(xml, 6, &format!("<fret>{}</fret>", note.fret.max(0)));
+    line(
+        xml,
+        6,
+        &format!("<string>{}</string>", string_number(note.string)),
+    );
+    line(xml, 5, "</technical>");
+    line(xml, 4, "</notations>");
 }
 
 /// Silence d'une case.

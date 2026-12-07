@@ -111,7 +111,8 @@ fn empty_score_is_a_single_silent_measure() {
     assert_eq!(count(&xml, "<pitch>"), 0);
     assert_eq!(count(&xml, "<chord/>"), 0);
     assert!(xml.contains("<per-minute>120</per-minute>"));
-    assert!(xml.contains("<clef-octave-change>-1</clef-octave-change>"));
+    assert!(xml.contains("<sign>TAB</sign>"));
+    assert_eq!(count(&xml, "<staff-lines>6</staff-lines>"), 1);
 }
 
 #[test]
