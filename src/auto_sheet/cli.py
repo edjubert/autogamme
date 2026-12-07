@@ -155,6 +155,7 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
     from .score import midi_to_musicxml
     from .tab import TUNING, extract_notes, render_tab
     from .tab_pdf import tab_to_pdf
+    from .tempo import cell_duration_from_audio
 
     manifest_path = directory / "manifest.json"
     midi = directory / "transcription.mid"
@@ -166,9 +167,17 @@ def _rerender(directory: Path, tuning: list[int] | None = None) -> int:
     title = data.get("title") or "transcription"
     tuning = tuning or data.get("tuning") or TUNING
 
+    audio_name = (data.get("files") or {}).get("audio")
+    audio_path = directory / audio_name if audio_name else None
+    cell_hint = (
+        cell_duration_from_audio(audio_path)
+        if audio_path is not None and audio_path.is_file()
+        else None
+    )
+
     with TemporaryDirectory(prefix=".auto_sheet-", dir=directory) as temporary:
         staging = Path(temporary)
-        notes, cell_duration = extract_notes(midi, tuning=tuning)
+        notes, cell_duration = extract_notes(midi, tuning=tuning, cell_duration=cell_hint)
         bpm = 60.0 / (cell_duration * 4)
         xml = midi_to_musicxml(
             midi,
@@ -235,6 +244,7 @@ def _stage(
     from .score import midi_to_musicxml
     from .tab import TUNING, extract_notes, render_tab
     from .tab_pdf import tab_to_pdf
+    from .tempo import cell_duration_from_audio
     from .transcribe import transcribe
 
     tuning = tuning or TUNING
@@ -257,7 +267,9 @@ def _stage(
     print(f"Transcription de {audio.name} ...", flush=True)
     midi = transcribe(audio, directory)
 
-    notes, cell_duration = extract_notes(midi, tuning=tuning)
+    notes, cell_duration = extract_notes(
+        midi, tuning=tuning, cell_duration=cell_duration_from_audio(audio)
+    )
     bpm = 60.0 / (cell_duration * 4)
 
     xml = midi_to_musicxml(

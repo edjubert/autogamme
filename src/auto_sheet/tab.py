@@ -91,17 +91,23 @@ def compute_cell_duration(onsets: list[float]) -> float:
     return beat / 4
 
 
-def extract_notes(midi_path: Path, tuning: list[int] = TUNING) -> tuple[list[TabNote], float]:
+def extract_notes(
+    midi_path: Path,
+    tuning: list[int] = TUNING,
+    cell_duration: float | None = None,
+) -> tuple[list[TabNote], float]:
     """Extrait les notes du MIDI et leur assigne corde et frette.
 
+    Si cell_duration est fourni (ex. estimé depuis l'audio), il sert de grille,
+    sinon la durée de case est déduite des attaques du MIDI.
     Retourne (notes, durée d'une case de tablature en secondes).
     """
     midi = pretty_midi.PrettyMIDI(str(midi_path))
     raw = [note for inst in midi.instruments if not inst.is_drum for note in inst.notes]
-    cell_duration = compute_cell_duration([note.start for note in raw])
+    cell = cell_duration or compute_cell_duration([note.start for note in raw])
     by_cell: dict[int, dict[int, tuple[float, float]]] = {}
     for note in raw:
-        pitches = by_cell.setdefault(round(note.start / cell_duration), {})
+        pitches = by_cell.setdefault(round(note.start / cell), {})
         existing = pitches.get(note.pitch)
         pitches[note.pitch] = (
             (min(note.start, existing[0]), max(note.end, existing[1]))
@@ -120,7 +126,7 @@ def extract_notes(midi_path: Path, tuning: list[int] = TUNING) -> tuple[list[Tab
                 used_strings.add(string)
                 notes.append(TabNote(start=start, pitch=pitch, string=string, fret=fret, end=end))
     notes.sort(key=lambda note: (note.start, note.pitch))
-    return notes, cell_duration
+    return notes, cell
 
 
 def build_cells(notes: list[TabNote], cell_duration: float) -> dict[int, list[TabNote]]:
