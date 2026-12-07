@@ -5,7 +5,26 @@ classique en partition (MusicXML) et en tablature, en local. Projet personnel,
 sans objectif de commercialisation ; les noms internes des paquets et binaires
 restent `auto_sheet` pour l'instant.
 
-Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → MusicXML + tablature`.
+Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → MusicXML + tablature`,
+ou `fichier audio local → MIDI → MusicXML + tablature`.
+
+## Avertissement d'usage
+
+Autogamme est un projet personnel, prévu pour des contenus dont tu détiens les
+droits ou dont la licence l'autorise : tes propres vidéos, du domaine public,
+du Creative Commons.
+
+Le téléchargement d'une vidéo YouTube hors de l'application officielle est
+contraire aux conditions d'utilisation de YouTube, et peut porter atteinte au
+droit d'auteur selon le pays. `yt-dlp` n'est pas illégal en soi, c'est l'usage
+qui l'est ou non. Ce dépôt ne versionne aucune vidéo, aucun audio et aucun
+morceau transcrit sous droits.
+
+L'application iOS ne télécharge rien. Elle reçoit des générations produites sur
+macOS, importe un fichier audio local ou ouvre une tablature Guitar Pro. Ce
+découpage est volontaire : l'App Store refuse en pratique les applications qui
+téléchargent ou convertissent des médias de services tiers (règle 5.2.3), et
+l'app macOS se distribue hors App Store. Ce texte n'est pas un avis juridique.
 
 ## Prérequis
 
