@@ -74,6 +74,16 @@ enum EngineBridge {
         )
     }
 
+    /// Écrit un fichier Guitar Pro 5 lisible depuis tablature.json et
+    /// manifest.json. Le CLI imprime le chemin écrit, que l'appelant connaît
+    /// déjà : c'est `destination`.
+    static func exportGuitarPro(enginePath: String, directory: URL, destination: URL) async throws {
+        try await run(
+            enginePath: enginePath,
+            arguments: GuitarProExport.arguments(generationDirectory: directory, destination: destination)
+        )
+    }
+
     /// Liste les chapitres d'une URL via `--chapters --thumbnails`, avec le
     /// chemin des vignettes JPEG écrites dans `thumbnailsDir`. Toute erreur de
     /// lancement, de sortie ou de décodage donne une liste vide : l'appelant

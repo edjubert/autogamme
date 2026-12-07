@@ -4,6 +4,7 @@ import SwiftUI
 
 struct DetailView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var guitarProExporter: GuitarProExporter
     let generation: Generation
 
     enum DisplayMode: String, CaseIterable, Identifiable {
@@ -118,6 +119,17 @@ struct DetailView: View {
                     enginePath: store.engineExecutablePath
                 )
             }
+            Button {
+                guitarProExporter.export(
+                    title: generation.manifest.title,
+                    generationDirectory: store.directory(generation),
+                    enginePath: store.engineExecutablePath
+                )
+            } label: {
+                Label("Exporter en Guitar Pro…", systemImage: "square.and.arrow.down")
+            }
+            .disabled(guitarProExporter.isExporting)
+            .help("Écrire un fichier .gp5 pour Guitar Pro, MuseScore ou TuxGuitar")
             Menu {
                 Button("Recalculer la tablature et la partition") {
                     Task { await store.rerenderGeneration(id: generation.id) }
@@ -145,6 +157,11 @@ struct DetailView: View {
                 ProgressView()
                     .controlSize(.small)
                     .help("Recalcul de la partition et de la tablature…")
+            }
+            if guitarProExporter.isExporting {
+                ProgressView()
+                    .controlSize(.small)
+                    .help("Export Guitar Pro en cours…")
             }
             Button {
                 store.pendingTuningId = generation.tuningId

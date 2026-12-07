@@ -23,6 +23,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 struct ContentView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var guitarPro: GuitarProOpener
+    @EnvironmentObject var guitarProExporter: GuitarProExporter
 
     var body: some View {
         NavigationSplitView {
@@ -86,6 +87,14 @@ struct ContentView: View {
             Button("OK", role: .cancel) { guitarPro.error = nil }
         } message: {
             Text(guitarPro.error ?? "")
+        }
+        .alert("Export Guitar Pro impossible", isPresented: Binding(
+            get: { guitarProExporter.errorMessage != nil },
+            set: { if !$0 { guitarProExporter.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { guitarProExporter.errorMessage = nil }
+        } message: {
+            Text(guitarProExporter.errorMessage ?? "")
         }
         .preferredColorScheme(.dark)
     }
