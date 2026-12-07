@@ -6,7 +6,8 @@ from pathlib import Path
 
 from .tab import TUNING, TabNote, build_cells, extract_notes, tuning_names
 
-CELLS_PER_SYSTEM = 16  # une mesure 4/4 en doubles croches
+CELLS_PER_SYSTEM = 32  # deux mesures 4/4 en doubles croches
+CELLS_PER_BAR = 16
 
 
 def tab_to_pdf(
@@ -47,10 +48,24 @@ def tab_to_pdf(
     pdf.setTitle(title)
     pdf.setAuthor("auto_sheet")
 
-    for system in range(total_systems):
-        row_in_page = system % systems_per_page
+    # Les systèmes sans aucune note (silences, applaudissements) sont sautés
+    # pour garder un document dense.
+    note_cells = set(cells)
+    systems = [
+        system
+        for system in range(total_systems)
+        if any(
+            cell in note_cells
+            for cell in range(system * CELLS_PER_SYSTEM, (system + 1) * CELLS_PER_SYSTEM)
+        )
+    ]
+    if not systems:
+        systems = [0]
+
+    for drawn, system in enumerate(systems):
+        row_in_page = drawn % systems_per_page
         if row_in_page == 0:
-            if system > 0:
+            if drawn > 0:
                 pdf.showPage()
             pdf.setFont("Helvetica-Bold", 11)
             pdf.saveState()
@@ -61,7 +76,7 @@ def tab_to_pdf(
             pdf.restoreState()
             pdf.setFont("Helvetica", 8)
             pdf.drawRightString(
-                page_w - margin, page_h - margin + 12, f"page {system // systems_per_page + 1}"
+                page_w - margin, page_h - margin + 12, f"page {drawn // systems_per_page + 1}"
             )
         y_top = page_h - margin - 34 - row_in_page * system_h
         if not notes:
@@ -75,11 +90,13 @@ def tab_to_pdf(
             pdf.line(margin + label_w, y, page_w - margin, y)
             pdf.setFont("Helvetica", 8)
             pdf.drawString(margin, y - 3, tuning_names(tuning)[5 - row])
-        # Barres verticales : toutes les 4 cases (temps), plus forte à chaque système.
+        # Barres verticales : temps tous les 4 cases (fines), mesure tous les
+        # CELLS_PER_BAR (épaisses), plus fortes en début de système.
         for beat in range(CELLS_PER_SYSTEM // 4 + 1):
             x = margin + label_w + beat * 4 * cell_w
-            pdf.setStrokeGray(0.55 if beat % 4 == 0 else 0.8)
-            pdf.setLineWidth(1.1 if beat == 0 else 0.5)
+            is_bar = (beat * 4) % CELLS_PER_BAR == 0
+            pdf.setStrokeGray(0.45 if is_bar else 0.78)
+            pdf.setLineWidth(1.1 if (is_bar or beat == 0) else 0.4)
             pdf.line(x, y_top, x, y_top - line_gap * 5)
         # Numéros de frette centrés dans leur case.
         pdf.setFillGray(0)
