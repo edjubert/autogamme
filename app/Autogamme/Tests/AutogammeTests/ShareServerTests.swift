@@ -2,13 +2,11 @@ import AutogammeCore
 import XCTest
 @testable import Autogamme
 
-/// Contrat de partage vers l'app iPhone : routes, jeton, QR code et transfert
-/// réel sur la boucle locale.
 @MainActor
 final class ShareServerTests: XCTestCase {
     private let token = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
 
-    // MARK: - Charge utile et routes
+    // MARK: - Payload and routes
 
     func testPayloadEncodesBaseURLAndToken() {
         let base = URL(string: "http://192.168.1.24:51234")!
@@ -40,7 +38,7 @@ final class ShareServerTests: XCTestCase {
         XCTAssertNil(ShareRoute.parse(path: "/files/%00audio.wav"))
     }
 
-    // MARK: - Jeton
+    // MARK: - Token
 
     func testTokenComparesExactValueOnly() {
         XCTAssertTrue(ShareResponder.authorizes(token, token: token))
@@ -52,7 +50,6 @@ final class ShareServerTests: XCTestCase {
         XCTAssertFalse(ShareResponder.authorizes(token + "0", token: token))
     }
 
-    // MARK: - Réponses
 
     func testManifestRequiresTokenAndMatchingHeader() throws {
         let directory = try makeDirectory()
@@ -78,7 +75,6 @@ final class ShareServerTests: XCTestCase {
         let directory = try makeDirectory()
         let responder = try ShareResponder(directory: directory, token: token)
 
-        // secret.txt existe dans le dossier mais n'est pas cité par le manifeste.
         XCTAssertEqual(responder.respond(to: request("/files/secret.txt", token: token)).status, 404)
         XCTAssertEqual(responder.respond(to: request("/files/absent.wav", token: token)).status, 404)
         XCTAssertEqual(responder.respond(to: request("/files/%2e%2e%2fmanifest.json", token: token)).status, 404)
@@ -118,7 +114,6 @@ final class ShareServerTests: XCTestCase {
         XCTAssertTrue(text.contains("\r\nContent-Length: "))
     }
 
-    // MARK: - Lecture des requêtes
 
     func testRequestParserReadsHeadersCaseInsensitively() {
         let raw = "GET /manifest.json HTTP/1.1\r\nHost: 10.0.0.2\r\nX-Autogamme-Token: \(token)\r\n\r\n"
@@ -150,7 +145,7 @@ final class ShareServerTests: XCTestCase {
         XCTAssertNotNil(ShareQRCode.image(for: payload))
     }
 
-    // MARK: - Transfert local
+    // MARK: - Local transfer
 
     func testLocalhostTransferServesManifestThenFiles() async throws {
         let directory = try makeDirectory()
@@ -159,29 +154,23 @@ final class ShareServerTests: XCTestCase {
         defer { server.stop() }
         XCTAssertEqual(server.state, .waiting)
 
-        // Sans jeton, le serveur refuse.
         let anonymous = try await session.data(for: URLRequest(url: url(base, "/manifest.json")))
         XCTAssertEqual(status(anonymous.1), 401)
 
-        // Avec le jeton, le manifeste du dossier arrive tel quel.
         let manifest = try await session.data(for: authorized(base, "/manifest.json"))
         XCTAssertEqual(status(manifest.1), 200)
         XCTAssertEqual(manifest.0, try Data(contentsOf: directory.appendingPathComponent("manifest.json")))
 
-        // Un fichier cité par le manifeste est servi octet pour octet.
         let audio = try await session.data(for: authorized(base, "/files/audio.wav"))
         XCTAssertEqual(status(audio.1), 200)
         XCTAssertEqual(String(decoding: audio.0, as: UTF8.self), "RIFF!!")
 
-        // Un fichier du dossier absent du manifeste reste inaccessible.
         let secret = try await session.data(for: authorized(base, "/files/secret.txt"))
         XCTAssertEqual(status(secret.1), 404)
 
-        // Une remontée de dossier est refusée même encodée.
         let traversal = try await session.data(for: authorized(base, "/files/%2e%2e%2fmanifest.json"))
         XCTAssertEqual(status(traversal.1), 404)
 
-        // Tous les fichiers servis : le serveur s'arrête de lui-même.
         for name in ["transcription.mid", "partition.musicxml", "tablature.tab"] {
             let response = try await session.data(for: authorized(base, "/files/\(name)"))
             XCTAssertEqual(status(response.1), 200)
@@ -199,7 +188,6 @@ final class ShareServerTests: XCTestCase {
         server.stop()
         XCTAssertEqual(server.state, .stopped)
 
-        // L'écoute est bien fermée : la requête ne trouve plus personne.
         var failed = false
         do {
             _ = try await session.data(for: authorized(base, "/manifest.json"))
@@ -211,7 +199,6 @@ final class ShareServerTests: XCTestCase {
 
     func testLargeFileIsStreamedInChunks() async throws {
         let directory = try makeDirectory()
-        // Plusieurs morceaux de 256 Ko : le fichier est écrit par tranches.
         let content = Data((0..<700_000).map { UInt8($0 % 251) })
         try content.write(to: directory.appendingPathComponent("audio.wav"))
 
@@ -234,7 +221,7 @@ final class ShareServerTests: XCTestCase {
         XCTAssertTrue(stopped)
     }
 
-    // MARK: - Outils
+    // MARK: - Helpers
 
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -273,8 +260,6 @@ final class ShareServerTests: XCTestCase {
         return condition()
     }
 
-    /// Dossier de génération minimal : le manifeste du CLI, ses fichiers, et un
-    /// fichier hors manifeste pour vérifier qu'il n'est jamais exposé.
     private func makeDirectory() throws -> URL {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("autogamme-share-\(UUID().uuidString)", isDirectory: true)

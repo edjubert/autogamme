@@ -5,7 +5,7 @@ final class PitchTrackerTests: XCTestCase {
     private let sampleRate = 22_050.0
     private let frame = 2_048
 
-    // MARK: - Signaux de test
+    // MARK: - Test signals
 
     private func sine(_ frequency: Double, amplitude: Float = 0.25) -> [Float] {
         (0..<frame).map { index in
@@ -13,7 +13,6 @@ final class PitchTrackerTests: XCTestCase {
         }
     }
 
-    /// Bruit uniforme reproductible dans [-1, 1], sans dépendre du générateur système.
     private struct Noise {
         private var state: UInt64
 
@@ -43,7 +42,6 @@ final class PitchTrackerTests: XCTestCase {
         1_200 * log2(frequency / reference)
     }
 
-    // MARK: - Hauteur juste et écart en cents
 
     func testSine110IsA2InTune() {
         var tracker = PitchTracker()
@@ -68,7 +66,6 @@ final class PitchTrackerTests: XCTestCase {
         XCTAssertFalse(state.inTune)
     }
 
-    // MARK: - Silence, bruit et clarté
 
     func testSilenceHasNoNote() {
         var tracker = PitchTracker()
@@ -90,7 +87,6 @@ final class PitchTrackerTests: XCTestCase {
     }
 
     func testLoudButUnclearSignalIsIgnored() {
-        // Un sinus noyé dans du bruit : niveau franc, périodicité insuffisante.
         let tone = sine(110, amplitude: 0.1)
         let hiss = noise(amplitude: 0.4)
         let mixed = zip(tone, hiss).map { $0 + $1 }
@@ -104,7 +100,6 @@ final class PitchTrackerTests: XCTestCase {
         }
     }
 
-    // MARK: - Stabilité
 
     func testVibratoKeepsTheNote() {
         var tracker = PitchTracker()
@@ -141,7 +136,6 @@ final class PitchTrackerTests: XCTestCase {
     }
 
     func testNoteIsHeldHalfASecondThenReleased() {
-        // Cadence de l'app : trames de 4096 à 48 kHz, soit 85 ms.
         let rate = 48_000.0
         let long = (0..<4_096).map { index in
             0.25 * Float(sin(2 * .pi * 110 * Double(index) / rate))
@@ -159,7 +153,7 @@ final class PitchTrackerTests: XCTestCase {
         XCTAssertTrue(tracker.process(quiet, sampleRate: rate).listening)
     }
 
-    // MARK: - Accordage
+    // MARK: - Tuning
 
     func testKoyunbabaSnapsToTheTargetString() {
         let koyunbaba = Tuning(
@@ -176,8 +170,6 @@ final class PitchTrackerTests: XCTestCase {
         XCTAssertEqual(state.cents, 0, accuracy: 2)
         XCTAssertTrue(state.inTune)
 
-        // Huit cents au-dessus : la corde tient, le lissage rejoint la mesure
-        // en quelques trames et sort de la zone verte.
         let sharp = midi(65) * pow(2.0, 8.0 / 1_200)
         for _ in 0..<5 {
             let detuned = tracker.process(sine(sharp), sampleRate: sampleRate)
@@ -187,8 +179,6 @@ final class PitchTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.state.cents, 8, accuracy: 3)
         XCTAssertFalse(tracker.state.inTune)
 
-        // Do3 n'est pas une corde de Koyunbaba : retour au mode chromatique,
-        // la corde la plus proche (Ré3) est à deux tons.
         var chromatic = PitchTracker(tuning: koyunbaba)
         let offString = chromatic.process(sine(midi(48)), sampleRate: sampleRate)
         XCTAssertNil(offString.string)
@@ -197,7 +187,6 @@ final class PitchTrackerTests: XCTestCase {
         XCTAssertLessThan(abs(offString.cents), 3)
     }
 
-    // MARK: - Réglages
 
     func testReleaseAndResetClearTheTrackedNote() {
         var tracker = PitchTracker()

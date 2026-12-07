@@ -1,11 +1,7 @@
 import AutogammeCore
 import XCTest
 
-/// Garde le contrat JSON entre le CLI Python, l'app macOS et les modèles
-/// partagés de `AutogammeCore`.
 final class SharedModelsTests: XCTestCase {
-    /// Manifeste tel que l'écrit le CLI : il contient aussi `beatsPerBar` et
-    /// `harmonicCount`, que les modèles Swift ignorent.
     private let manifestJSON = """
     {
       "source": "https://www.youtube.com/watch?v=exemple",
@@ -69,7 +65,6 @@ final class SharedModelsTests: XCTestCase {
         XCTAssertEqual(decoded[0].createdAt, generation.createdAt)
         XCTAssertEqual(decoded[0].manifest, manifest)
 
-        // Repli de l'app pour les historiques à dates numériques.
         let legacy = try JSONEncoder().encode([generation])
         XCTAssertEqual(try JSONDecoder().decode([Generation].self, from: legacy)[0].createdAt, generation.createdAt)
     }

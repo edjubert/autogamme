@@ -1,10 +1,6 @@
 import AutogammeCore
 import SwiftUI
 
-/// Édition directe de la tablature : rendu Canvas natif, sélection au clic,
-/// saisie au clavier, glisser-déposer et menu contextuel. L'enregistrement
-/// passe par `store.saveTabDocument`, qui réécrit tablature.json puis fait
-/// régénérer la tablature ASCII, le PDF et le MIDI par le moteur.
 struct TabEditorView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -49,13 +45,12 @@ struct TabEditorView: View {
         }
     }
 
-    // MARK: - Grille
+    // MARK: - Grid
 
     private var beatsPerBar: Int { max(editor?.document.beatsPerBar ?? 4, 1) }
 
     private var cellsPerBar: Int { beatsPerBar * TabGrid.cellsPerBeat }
 
-    /// Un système couvre deux mesures.
     private var cellsPerSystem: Int { cellsPerBar * 2 }
 
     private var lastUsedCell: Int { editor?.document.notes.map(\.cell).max() ?? 0 }
@@ -122,7 +117,6 @@ struct TabEditorView: View {
         }
     }
 
-    // MARK: - En-tête et pied
 
     private var header: some View {
         HStack(spacing: 12) {
@@ -219,7 +213,7 @@ struct TabEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - Chargement et enregistrement
+    // MARK: - Load and save
 
     private func load() {
         guard let document = store.tabDocument(for: generation) else {
@@ -256,7 +250,6 @@ struct TabEditorView: View {
         }
     }
 
-    // MARK: - Édition
 
     private func select(_ target: TabCursor) {
         cursor = target
@@ -275,9 +268,6 @@ struct TabEditorView: View {
         digits = ""
     }
 
-    /// Saisie directe de la frette : le premier chiffre s'affiche tout de suite,
-    /// le second complète la valeur (0 à 24). Deux chiffres sur la même case ne
-    /// forment qu'une étape d'annulation.
     private func entry(_ digit: Character) {
         guard let cursor, var editing = editor else { return }
         var buffer = digits + String(digit)

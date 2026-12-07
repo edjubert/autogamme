@@ -1,7 +1,3 @@
-//! Résolution et exécution du CLI `autogamme`.
-//!
-//! Aucune commande shell : le binaire est lancé directement avec une liste
-//! d'arguments, sans passer par `/bin/sh`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -9,18 +5,13 @@ use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-/// D'où vient le binaire utilisé, pour le diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
-    /// `AUTOGAMME_CLI`.
     Env,
-    /// `../../target/release/autogamme` relatif au crate.
     LocalBuild,
-    /// Recherche dans le `PATH`.
     Path,
 }
 
-/// Chemin (ou nom) du CLI à lancer.
 #[derive(Debug, Clone)]
 pub struct CliCommand {
     program: PathBuf,
@@ -28,7 +19,6 @@ pub struct CliCommand {
 }
 
 impl CliCommand {
-    /// `AUTOGAMME_CLI`, puis le build local, puis le `PATH`.
     pub fn resolve() -> Self {
         if let Some(value) = std::env::var_os("AUTOGAMME_CLI") {
             if !value.is_empty() {
@@ -60,8 +50,6 @@ impl CliCommand {
         self.origin
     }
 
-    /// Lance le CLI et renvoie sa sortie, ou une erreur contenant sa sortie
-    /// d'erreur pour que le client MCP voie la cause.
     pub fn run(&self, args: &[OsString]) -> Result<CliOutput> {
         let output = Command::new(&self.program)
             .args(args)
@@ -86,14 +74,12 @@ impl CliCommand {
     }
 }
 
-/// Sortie d'une exécution réussie.
 #[derive(Debug, Clone)]
 pub struct CliOutput {
     pub stdout: String,
     pub stderr: String,
 }
 
-/// Derniers caractères d'un texte, pour les messages d'erreur.
 fn tail(text: &str, limit: usize) -> String {
     let trimmed = text.trim();
     let count = trimmed.chars().count();
@@ -103,7 +89,6 @@ fn tail(text: &str, limit: usize) -> String {
     trimmed.chars().skip(count - limit).collect()
 }
 
-/// Construit une liste d'arguments à partir de mots et de valeurs optionnelles.
 #[derive(Debug, Default)]
 pub struct Args(Vec<OsString>);
 

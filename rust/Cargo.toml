@@ -24,6 +24,4 @@ serde_json = "1"
 thiserror = "2"
 
 [patch.crates-io]
-# Correctif int-size-string (octet de longueur manquant en écriture GP5),
-# validé par MuseScore et PyGuitarPro dans spikes/gp.
 guitarpro = { path = "vendor/guitarpro" }

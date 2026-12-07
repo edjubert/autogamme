@@ -1,4 +1,5 @@
-//! CLI autogamme : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
+//! Command-line orchestration for the Autogamme engine.
+
 
 mod chapters;
 mod gp;
@@ -41,60 +42,41 @@ const PRODUCT_NAMES: [&str; 9] = [
 #[derive(Parser, Debug)]
 #[command(name = "autogamme", version, about = "Transcription guitare -> partition et tablature")]
 struct Cli {
-    /// URL YouTube ou chemin d'un fichier audio local
     source: Option<String>,
-    /// Dossier de sortie
     #[arg(long, default_value = "output")]
     out: PathBuf,
-    /// Titre à utiliser dans le manifeste et la partition
     #[arg(long)]
     title: Option<String>,
-    /// Accordage, 6 hauteurs grave -> aigu (ex. D2,A2,D3,A3,D4,F4)
     #[arg(long)]
     tuning: Option<String>,
-    /// Régénère une génération existante avec le nouvel accordage
     #[arg(long)]
     rerender: Option<PathBuf>,
-    /// Régénère tablature, PDF et MIDI depuis tablature.json
     #[arg(long)]
     render_tab: Option<PathBuf>,
-    /// Marque les notes au spectre quasi harmonique (non porté en Rust)
     #[arg(long)]
     detect_harmonics: bool,
-    /// Désactive l'optimisation du doigté (frette la plus basse, historique)
     #[arg(long)]
     no_fingering: bool,
-    /// Fenêtres de position de main (observations vidéo, JSON) pour contraindre le doigté
     #[arg(long)]
     observations: Option<PathBuf>,
-    /// Crée une archive .autogamme (zip) d'une génération existante
     #[arg(long, value_name = "DIR")]
     bundle: Option<PathBuf>,
-    /// Fichier .autogamme à écrire avec --bundle
     #[arg(long, value_name = "FILE")]
     bundle_out: Option<PathBuf>,
-    /// Poids des observations vidéo dans le doigté (défaut 1 si --observations)
     #[arg(long)]
     observation_weight: Option<f64>,
-    /// Liste les chapitres de la vidéo en JSON, sans rien transcrire
     #[arg(long)]
     chapters: bool,
-    /// Transcrit seulement ce chapitre (numéroté à partir de 1)
     #[arg(long, value_name = "N")]
     chapter: Option<usize>,
-    /// Écrit une vignette JPEG par chapitre dans ce dossier, avec --chapters
     #[arg(long, value_name = "DIR")]
     thumbnails: Option<PathBuf>,
-    /// Autorise le téléchargement de la vidéo entière si la section échoue
     #[arg(long)]
     allow_full_download: bool,
-    /// Génère depuis un fichier Guitar Pro 3/4/5, sans audio ni transcription
     #[arg(long, value_name = "FICHIER.gp3|gp4|gp5")]
     import_gp: Option<PathBuf>,
-    /// Exporte une génération existante en fichier Guitar Pro 5
     #[arg(long, value_name = "DIR")]
     export_gp: Option<PathBuf>,
-    /// Fichier .gp5 à écrire avec --export-gp
     #[arg(long, value_name = "FICHIER.gp5")]
     gp_out: Option<PathBuf>,
 }
@@ -161,7 +143,6 @@ fn main() -> Result<()> {
     )
 }
 
-/// Refuse les combinaisons d'options qui n'ont pas de sens.
 fn validate_args(cli: &Cli) -> Result<()> {
     if cli.import_gp.is_some() {
         if cli.source.is_some() {
@@ -222,10 +203,6 @@ fn validate_args(cli: &Cli) -> Result<()> {
     Ok(())
 }
 
-/// Imprime les chapitres de l'URL en tableau JSON sur stdout.
-///
-/// Avec un dossier de vignettes, chaque chapitre gagne son JPEG. Un flux vidéo
-/// indisponible laisse les chapitres sans vignette, avec un avertissement.
 fn list_chapters(source: &str, thumbnails_dir: Option<&Path>) -> Result<()> {
     if !is_url(source) {
         bail!("--chapters attend une URL YouTube, pas un fichier local");
@@ -240,7 +217,6 @@ fn list_chapters(source: &str, thumbnails_dir: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-/// Parse un accordage « D2,A2,D3,A3,D4,F4 » (notes ou hauteurs MIDI).
 fn parse_tuning(value: &str) -> Result<Tuning> {
     let parts: Vec<&str> = value.split(',').map(str::trim).filter(|p| !p.is_empty()).collect();
     if parts.len() != 6 {
@@ -417,12 +393,6 @@ fn generate(
     }
 }
 
-/// Génère une sortie complète depuis un fichier Guitar Pro, sans audio.
-///
-/// Aucune transcription n'a lieu : `transcription.mid` est écrit à partir des
-/// notes importées, avec les mêmes hauteurs et les mêmes temps que
-/// `lecture.mid`. Le fichier reste donc présent pour le manifeste et pour l'app
-/// macOS, qui attendent un `files.midi` valide.
 fn import_gp(source: &Path, out_dir: &Path, title_override: Option<&str>) -> Result<()> {
     let imported = gp::read_file(source)?;
     let title = match title_override {
@@ -492,7 +462,6 @@ fn import_gp(source: &Path, out_dir: &Path, title_override: Option<&str>) -> Res
     }
 }
 
-/// Écrit la génération `directory` en `.gp5` et imprime le chemin produit.
 fn export_gp(directory: &Path, out: &Path) -> Result<()> {
     let written = gp_export::export(directory, out)?;
     println!("{}", written.path.display());
@@ -503,7 +472,6 @@ fn rhythm(samples: &[f32], midi_notes: &[MidiNote]) -> (Grid, u8) {
     if let Some(analysis) = analyse_rhythm(samples, SAMPLE_RATE) {
         return (Grid::from_beats(analysis.beats), analysis.meter);
     }
-    // Repli identique au moteur Python : grille uniforme déduite des attaques MIDI.
     let onsets: Vec<f64> = midi_notes.iter().map(|note| note.start).collect();
     (
         Grid::uniform(autogamme_tab::estimate_cell_duration(&onsets)),
@@ -542,11 +510,6 @@ fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
     Ok(audio)
 }
 
-/// Récupère l'audio du chapitre sans télécharger la vidéo entière.
-///
-/// 1. section lue à distance par ffmpeg sur l'URL du flux audio,
-/// 2. sinon `yt-dlp --download-sections`,
-/// 3. sinon téléchargement complet, uniquement avec `--allow-full-download`.
 fn download_section(
     url: &str,
     directory: &Path,
@@ -596,7 +559,6 @@ fn download_section(
     Ok(audio)
 }
 
-/// Extrait la section en lisant le flux audio à distance avec ffmpeg.
 fn extract_stream_section(url: &str, output: &Path, chapter: &Chapter) -> Result<()> {
     let span = chapter.end - chapter.start;
     let mut last_error: Option<String> = None;
@@ -620,11 +582,6 @@ fn extract_stream_section(url: &str, output: &Path, chapter: &Chapter) -> Result
     )
 }
 
-/// URL des flux audio de la vidéo, HLS d'abord.
-///
-/// ffmpeg saute directement au segment utile dans une playlist HLS, alors
-/// qu'un flux DASH se lit depuis le début, et YouTube bride alors le débit :
-/// 202 s d'audio mettent 4 min au lieu de 10 s.
 fn audio_stream_urls(url: &str) -> Result<Vec<String>> {
     let output = Command::new("yt-dlp")
         .args(["-f", "bestaudio[protocol*=m3u8]/bestaudio", "-g", url])
@@ -646,7 +603,6 @@ fn audio_stream_urls(url: &str) -> Result<Vec<String>> {
     Ok(urls)
 }
 
-/// Découpe [start, start + span] d'un flux distant avec ffmpeg.
 fn ffmpeg_section(stream: &str, output: &Path, start: f64, span: f64) -> Result<()> {
     let mut child = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
@@ -667,7 +623,6 @@ fn ffmpeg_section(stream: &str, output: &Path, start: f64, span: f64) -> Result<
     }
 }
 
-/// Attend un processus enfant, en le tuant au-delà du délai imparti.
 fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<Option<bool>> {
     let started = Instant::now();
     loop {
@@ -683,7 +638,6 @@ fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<Option<bool
     }
 }
 
-/// Extrait la section avec `yt-dlp --download-sections`.
 fn download_sections(url: &str, audio: &Path, chapter: &Chapter) -> Result<()> {
     let span = chapter.end - chapter.start;
     let template = audio.with_file_name("audio.%(ext)s");
@@ -727,7 +681,6 @@ fn download_sections(url: &str, audio: &Path, chapter: &Chapter) -> Result<()> {
     Ok(())
 }
 
-/// Durée d'un fichier audio lue par ffprobe.
 fn probe_duration(path: &Path) -> Option<f64> {
     let output = Command::new("ffprobe")
         .args([
@@ -747,10 +700,8 @@ fn probe_duration(path: &Path) -> Option<f64> {
     String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 
-/// Tolérance sur la durée d'une section, en secondes.
 const SECTION_TOLERANCE: f64 = 0.5;
 
-/// Garde-fou sur la lecture d'un flux distant par ffmpeg.
 const SECTION_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn duration_matches(path: &Path, expected: f64) -> bool {
@@ -760,7 +711,6 @@ fn duration_matches(path: &Path, expected: f64) -> bool {
     }
 }
 
-/// Extrait [start, end] d'un fichier audio avec ffmpeg.
 fn cut_audio(input: &Path, output: &Path, start: f64, end: f64) -> Result<()> {
     let status = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-y"])
@@ -1156,7 +1106,6 @@ fn write_manifest(directory: &Path, manifest: &Manifest, chapter: Option<&Value>
     Ok(())
 }
 
-/// Relit le champ `chapter` d'un manifeste existant, pour le préserver.
 fn manifest_chapter(data: &[u8]) -> Option<Value> {
     let value: Value = serde_json::from_slice(data).ok()?;
     value.get("chapter").cloned()
@@ -1383,7 +1332,6 @@ mod tests {
             ]
         );
 
-        // Le MIDI de transcription porte les mêmes hauteurs que la tablature.
         let midi_notes = autogamme_model::read_midi(&out.join("transcription.mid")).unwrap();
         let pitches: Vec<i32> = midi_notes.iter().map(|note| note.pitch).collect();
         assert_eq!(pitches, vec![43, 50, 55, 59, 62, 67]);
@@ -1475,7 +1423,6 @@ fn load_observations(path: &Path) -> Result<Vec<HandObservation>> {
 }
 
 
-/// Crée une archive `.autogamme` (zip) d'une génération, à envoyer par AirDrop.
 fn bundle_generation(directory: &Path, out: &Path) -> Result<()> {
     use std::io::Write;
     use zip::write::SimpleFileOptions;

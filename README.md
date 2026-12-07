@@ -1,134 +1,155 @@
 # Autogamme
 
-Autogamme transcrit une vidéo YouTube de guitare classique en partition
-(MusicXML) et en tablature, en local. Projet personnel, sans objectif de
-commercialisation.
+Autogamme turns a classical guitar video or a local audio file into a score
+(MusicXML), a tablature, and a Guitar Pro file, entirely on your machine.
 
-Pipeline : `URL YouTube → audio (yt-dlp + ffmpeg) → MIDI (Basic Pitch) → MusicXML + tablature`,
-ou `fichier audio local → MIDI → MusicXML + tablature`.
+Pipeline: `URL or audio file -> audio (yt-dlp + ffmpeg) -> MIDI (Basic Pitch
+ONNX) -> MusicXML + tablature`.
 
-## Avertissement d'usage
+## Legal notice
 
-Autogamme est un projet personnel, prévu pour des contenus dont tu détiens les
-droits ou dont la licence l'autorise : tes propres vidéos, du domaine public,
-du Creative Commons.
+Autogamme is a personal project. Use it only on content you own or that is
+licensed for this use, such as your own videos, public domain material, or
+Creative Commons material.
 
-Le téléchargement d'une vidéo YouTube hors de l'application officielle est
-contraire aux conditions d'utilisation de YouTube, et peut porter atteinte au
-droit d'auteur selon le pays. `yt-dlp` n'est pas illégal en soi, c'est l'usage
-qui l'est ou non. Ce dépôt ne versionne aucune vidéo, aucun audio et aucun
-morceau transcrit sous droits.
+Downloading a YouTube video outside the official app violates YouTube's terms
+of service and may infringe copyright, depending on your country. `yt-dlp` is
+not illegal by itself. The use you make of it may be. This repository does not
+ship any video, audio, or copyrighted transcription.
 
-L'application iOS ne télécharge rien. Elle reçoit des générations produites sur
-macOS, importe un fichier audio local ou ouvre une tablature Guitar Pro. Ce
-découpage est volontaire : l'App Store refuse en pratique les applications qui
-téléchargent ou convertissent des médias de services tiers (règle 5.2.3), et
-l'app macOS se distribue hors App Store. Ce texte n'est pas un avis juridique.
+The iOS app does not download anything. It receives generations produced on
+macOS, imports a local audio file, or opens a Guitar Pro tablature. This split
+is intentional: the App Store rejects apps that download or convert media from
+third-party services (guideline 5.2.3), and the macOS app is distributed
+outside the App Store. This text is not legal advice.
 
-## Prérequis
+## Requirements
 
-- macOS avec Homebrew : `brew install ffmpeg yt-dlp`
-- Python 3.11 recommandé (testé avec uv et CPython 3.11). Basic Pitch 0.4.0
-  épingle `tensorflow-macos<2.15.1`, uniquement installable jusqu'à Python 3.11.
+- macOS 14 or later
+- A Rust toolchain (`rustup`)
+- `brew install ffmpeg yt-dlp verovio`
+- Xcode 16 or later and XcodeGen (`brew install xcodegen`) for the apps
 
-## Installation
+## Build the engine
 
 ```bash
-uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -e '.[transcribe,render,test]'
+cd rust
+cargo build --release
 ```
 
-L'extra `transcribe` installe Basic Pitch (Spotify) plus le backend ONNX
-(`onnxruntime`), qui fait la transcription audio → MIDI en local avec le
-modèle embarqué. Sans cet extra, seules les conversions MIDI →
-partition/tablature sont disponibles.
-
-## Utilisation
+The binary is `rust/target/release/autogamme`. Install it in `~/.cargo/bin`
+with:
 
 ```bash
-autogamme "https://www.youtube.com/watch?v=..." --out mon_morceau
-# ou avec un fichier audio local
-autogamme mon_morceau.wav --out mon_morceau
+cargo install --path crates/cli
+```
 
-# avec un accordage spécifique (6 hauteurs, corde grave -> aiguë)
-autogamme mon_morceau.wav --out koyunbaba --tuning D2,A2,D3,A3,D4,F4
+## Usage
 
-# recalculer une génération existante avec un autre accordage, sans re-transcrire
+```bash
+autogamme "https://www.youtube.com/watch?v=..." --out my_song
+autogamme my_song.wav --out my_song
+
+# Six pitches, low string to high string
+autogamme my_song.wav --out koyunbaba --tuning D2,A2,D3,A3,D4,F4
+
+# Recompute a generation with another tuning, without transcribing again
 autogamme --rerender koyunbaba --tuning D2,A2,D3,A3,D4,F4
+
+# Export the current generation to Guitar Pro 5
+autogamme --export-gp koyunbaba --gp-out koyunbaba.gp5
+
+# Build a shareable archive for the iOS app
+autogamme --bundle koyunbaba --bundle-out koyunbaba.autogamme
 ```
 
-L'accordage est enregistré dans `manifest.json` (`tuning`, hauteurs MIDI) et
-reprend les frettes de la tablature : la hauteur jouée vaut corde à vide +
-frette, donc changer d'accordage transpose automatiquement la tablature, les
-libellés de cordes, le PDF et le MIDI de lecture. La partition MusicXML reste
-en hauteur réelle et indique la scordatura dans le nom de l'instrument.
+The tuning is stored in `manifest.json` (`tuning`, MIDI pitches) and drives the
+tablature frets: the played pitch is open string plus fret, so changing the
+tuning transposes the tablature, string labels, PDF, and playback MIDI. The
+MusicXML score keeps concert pitch and declares the scordatura in the
+instrument name.
 
-Produits dans le dossier de sortie :
+## Outputs
 
-- `audio.wav` : piste audio extraite
-- `transcription.mid` : MIDI transcrit
-- `partition.musicxml` : partition (instrument Guitare, clé de sol 8vb, tempo estimé),
-  à ouvrir dans MuseScore
-- `partition.svg` : rendu vectoriel de la partition (Verovio), affiché dans l'app
-- `tablature.pdf` : tablature en PDF (reportlab), affichée dans l'app
-- `tablature.tab` : tablature ASCII (repli), accordage standard
-- `lecture.mid` : MIDI de lecture dérivé de la partition écrite (hauteur =
-  corde à vide + frette, temps quantifiés sur la grille de la tablature)
-- `manifest.json` : métadonnées lues par l'app (titre, fichiers, `cellMs`, `bpm`, `noteCount`)
+- `audio.wav`: extracted audio
+- `transcription.mid`: transcribed MIDI
+- `partition.musicxml`: score (Guitar instrument, treble clef 8vb, estimated tempo)
+- `partition.svg`: vector score rendered by Verovio
+- `tablature.pdf`: tablature PDF
+- `tablature.tab`: ASCII tablature fallback
+- `tablature.json`: editable tablature document
+- `lecture.mid`: playback MIDI derived from the written score
+- `manifest.json`: metadata read by the apps (title, files, `cellMs`, `bpm`, `noteCount`)
+
+## macOS app
+
+The native app lives in `app/Autogamme` (SwiftPM package).
+
+- Sidebar: Search (`URL` + Generate), History, Favorites, Tuner (default), Settings.
+- Detail: Score (SVG), Tablature (PDF, with ASCII fallback and playback cursor),
+  Both, Neck.
+- Playback: original audio or playback MIDI, source picker, slider, and cursor
+  synchronized with the tablature.
+- Tuner: microphone pitch tracking shared with the iOS app
+  (`PitchTracker` in `AutogammeCore`), custom tunings, and a note-by-note
+  reference row. Click a note to hear its MIDI pitch.
+- Detail menu: Regenerate (recompute the tablature and score with the current
+  tuning, or transcribe again from the preserved audio).
+- Guitar Pro: open a GP3 to GP7 file in alphaTab, export the current generation
+  to GP5.
+- Data: `~/Library/Application Support/Autogamme/` (`history.json`,
+  `tunings.json`, `settings.json`, `generations/`).
+
+Run it from the terminal:
+
+```bash
+cd app/Autogamme
+./scripts/run.sh              # build release, replace the running instance, open the app
+./scripts/run.sh --debug      # faster debug build
+./scripts/run.sh --console    # run in the foreground, logs in the terminal
+```
+
+`./scripts/make_app.sh` only builds the `Autogamme.app` bundle. A plain SwiftPM
+executable opens a window but never becomes the active application, so keyboard
+input and paste do not reach it. The bundle is required for normal use.
+
+## iOS app
+
+The companion app lives in `app/AutogammeiOS`.
+
+```bash
+cd app/AutogammeiOS
+xcodegen generate
+open AutogammeiOS.xcodeproj
+```
+
+It provides a library of imported generations, QR and `.autogamme` import,
+Guitar Pro viewing through alphaTab, a tuner with custom tunings, and a
+responsive native tablature and score view. It does not download YouTube
+content.
 
 ## Tests
 
 ```bash
-.venv/bin/pytest
+cd rust
+cargo test --workspace
+
+cd app/Autogamme
+swift test
 ```
 
-## Application macOS (SwiftUI)
-
-Une app native encapsule le moteur : `app/Autogamme` (package SwiftPM).
-
-- Barre latérale : Recherche (URL + bouton Générer), Historique, Favoris,
-  Accordeur (vue par défaut), Réglages.
-- Détail d'une génération : Partition (SVG rendu par Verovio, affiché dans une
-  WKWebView), Tablature (PDF rendu par reportlab, affiché via PDFKit, avec
-  repli sur l'ASCII et curseur de lecture), Les deux, Manche (à venir).
-- Lecture : AVAudioPlayer sur la piste d'origine ou AVMIDIPlayer sur
-  `lecture.mid`, le MIDI dérivé de la partition écrite (synthé par défaut,
-  son « bip »), au choix dans la barre de lecture, avec slider et curseur
-  synchronisé sur la tablature.
-- Accordeur : tap AVAudioEngine et suivi de hauteur partagé avec l'app iOS
-  (`PitchTracker` dans `AutogammeCore` : autocorrélation normalisée, filtre
-  médian, hystérésis de note), accordages personnalisés (création, modification,
-  suppression) avec la liste des morceaux qui les utilisent.
-- Vue détail : menu « Regénérer » (recalculer la tablature/partition avec
-  l'accordage courant, ou relancer la transcription depuis l'audio conservé,
-  titre préservé via `--title`).
-- Données : `~/Library/Application Support/autogamme/` (history.json,
-  tunings.json, settings.json, generations/).
-
-Le CLI écrit un `manifest.json` par génération (titre, fichiers, `cellMs`,
-`noteCount`), lu par l'app.
-
-Lancement depuis le terminal (Xcode n'est pas nécessaire) :
+For the iOS app:
 
 ```bash
-cd app/Autogamme
-./scripts/run.sh              # build release, remplace l'instance en cours, ouvre l'app
-./scripts/run.sh --debug      # build debug, plus rapide en développement
-./scripts/run.sh --console    # exécute au premier plan, logs dans le terminal (Ctrl-C)
+xcodebuild test \
+  -project app/AutogammeiOS/AutogammeiOS.xcodeproj \
+  -scheme AutogammeiOS \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-`./scripts/make_app.sh` fabrique seulement le bundle `Autogamme.app` si tu
-veux l'ouvrir à la main. Le build seul se fait avec `swift build`.
+## Known limitations
 
-Le bundle est nécessaire : un exécutable SwiftPM nu s'affiche mais ne devient
-jamais l'application active, donc le clavier (saisie, Cmd+V) ne lui parvient
-pas. `Info.plist` fournit l'identité de l'app et `NSMicrophoneUsageDescription`.
-Pour le développement, `swift build` suffit à compiler, et Xcode peut ouvrir
-`Package.swift`.
-
-## Limites connues
-
-- La tablature suppose l'accordage standard (EADGBE) et une guitare 24 frettes.
-- La quantification en doubles croches peut arrondir des rythmes très rapides.
-- Pour du PDF directement, installe MuseScore (`brew install --cask musescore`)
-  puis convertis le MusicXML.
+- The tablature assumes six strings, standard tuning by default, and a 24-fret guitar.
+- Quantization to sixteenth notes can round very fast rhythms.
+- The tuner tracks 70 to 400 Hz, which covers the six strings from low E to high E.
+- For a score PDF, open `partition.musicxml` in MuseScore.

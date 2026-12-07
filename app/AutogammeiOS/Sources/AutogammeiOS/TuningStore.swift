@@ -1,12 +1,9 @@
 import AutogammeCore
 import Foundation
 
-/// Saisie des cordes d'un accordage : six notes au format `NoteName`, de la
-/// plus grave à la plus aiguë (ex. `D2 A2 D3 A3 D4 F4`).
 enum TuningPitches {
     static let stringCount = 6
 
-    /// Hauteurs MIDI, ou `nil` si le nombre de cordes ou une note est invalide.
     static func parse(_ texts: [String]) -> [Int]? {
         guard texts.count == stringCount else { return nil }
         var pitches: [Int] = []
@@ -21,7 +18,6 @@ enum TuningPitches {
         pitches.map(NoteName.name)
     }
 
-    /// Message de saisie : la première note refusée, s'il y en a une.
     static func validationError(_ texts: [String]) -> String? {
         guard texts.count == stringCount else {
             return "Il faut \(stringCount) cordes."
@@ -37,8 +33,6 @@ enum TuningPitches {
     }
 }
 
-/// Accordages personnalisés, persistés dans `Documents/Autogamme/tunings.json`.
-/// L'accordage classique est toujours présent et n'est jamais supprimable.
 @MainActor
 final class TuningStore: ObservableObject {
     @Published private(set) var tunings: [Tuning] = [Tunings.standard]
@@ -58,7 +52,6 @@ final class TuningStore: ObservableObject {
         tunings.first { $0.id == id } ?? Tunings.standard
     }
 
-    /// Ajoute un accordage et renvoie `nil` si la saisie ou l'écriture échoue.
     @discardableResult
     func add(name: String, pitches: [Int]) -> Tuning? {
         guard let name = Self.cleanedName(name), TuningPitches.isValid(pitches) else {
@@ -72,8 +65,6 @@ final class TuningStore: ObservableObject {
         return tuning
     }
 
-    /// Modifie un accordage en conservant son identifiant. Le classique reste
-    /// en lecture seule : il sert de repli aux morceaux supprimés.
     @discardableResult
     func update(id: String, name: String, pitches: [Int]) -> Bool {
         guard id != Tunings.standard.id else {
@@ -92,9 +83,6 @@ final class TuningStore: ObservableObject {
         return true
     }
 
-    /// Supprime un accordage personnalisé. Les morceaux dont le manifeste porte
-    /// ces cordes repassent en classique à l'affichage (voir `titles(using:in:)`) :
-    /// leurs fichiers sont en lecture seule et gardent l'accordage de génération.
     func delete(id: String) {
         guard id != Tunings.standard.id else { return }
         let updated = tunings.filter { $0.id != id }
@@ -102,9 +90,6 @@ final class TuningStore: ObservableObject {
         tunings = updated
     }
 
-    /// Titres des morceaux générés avec cet accordage, d'après `manifest.tuning`.
-    /// Un morceau sans accordage connu (champ absent ou accordage supprimé)
-    /// est rattaché au classique.
     func titles(using tuning: Tuning, in scores: [ImportedScore]) -> [String] {
         let known = tunings.map(\.stringPitches)
         let isStandard = tuning.id == Tunings.standard.id
@@ -151,7 +136,6 @@ final class TuningStore: ObservableObject {
         }
     }
 
-    /// Remet le classique en tête et écarte les entrées inutilisables.
     private static func normalized(_ loaded: [Tuning]) -> [Tuning] {
         var seen: Set<String> = [Tunings.standard.id]
         let custom = loaded.filter { tuning in

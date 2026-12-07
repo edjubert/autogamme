@@ -1,45 +1,24 @@
-//! Attribution corde/frette, extraction des notes de tablature et rendu ASCII.
-//!
-//! Port de src/autogamme/tab.py :
-//! - assign_string_fret : frette la plus basse possible, cordes déjà utilisées
-//!   exclues (une corde par note simultanée), None si hors tessiture.
-//! - extract_notes : regroupe les notes MIDI par case via la grille, ne garde
-//!   qu'une hauteur par (case, hauteur), attribue les cordes des aigus vers les
-//!   graves, ramène les cases négatives à 0, trie par (case, hauteur décroissante).
-//! - estimate_cell_duration : pulsation par autocorrélation des attaques.
-//! - build_cells : regroupement des notes par case de la grille.
-//! - render_ascii : 48 cases par ligne, une ligne par corde (aiguë en haut),
-//!   en-tête "# accordage E A D G B e, mesure 4/4 estimée, tempo médian ~120 BPM,
-//!   une case = double croche", ◇ devant les harmoniques, largeur de case 4 si
-//!   au moins une harmonique, 3 sinon.
+//! String and fret assignment, tablature extraction, and ASCII rendering.
+
 
 use std::collections::BTreeMap;
 
 use autogamme_model::{Grid, MidiNote, TabNote, Tuning, CELLS_PER_BEAT, MAX_FRET};
 
-/// Nombre de cases par ligne de tablature.
 pub const CELLS_PER_LINE: i64 = 48;
 
-/// Résolution de l'histogramme d'attaques (s).
 const BIN_SECONDS: f64 = 0.01;
-/// Pulsation minimale prise en compte (300 BPM).
 const MIN_BEAT: f64 = 0.2;
-/// Pulsation maximale prise en compte (60 BPM).
 const MAX_BEAT: f64 = 1.0;
 
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// Nom de note (sans octave) d'une hauteur MIDI, ex. 65 -> "F".
 pub fn pitch_name(pitch: i32) -> &'static str {
     NOTE_NAMES[pitch.rem_euclid(12) as usize]
 }
 
-/// Noms des cordes, de la plus grave à la plus aiguë.
-///
-/// La corde aiguë s'écrit en minuscule quand c'est un mi ("e"), convention des
-/// tablatures ASCII.
 pub fn tuning_names(tuning: &Tuning) -> [String; 6] {
     let mut names = tuning.map(|pitch| pitch_name(pitch).to_string());
     if names[5] == "E" {
@@ -48,10 +27,6 @@ pub fn tuning_names(tuning: &Tuning) -> [String; 6] {
     names
 }
 
-/// Choisit (corde, frette) pour une hauteur MIDI, hors cordes déjà utilisées.
-///
-/// On prend la frette la plus basse possible, et à frette égale la corde la plus
-/// grave. `None` si la note est hors de la tessiture de la guitare.
 pub fn assign_string_fret(
     pitch: i32,
     tuning: &Tuning,
@@ -74,11 +49,6 @@ pub fn assign_string_fret(
     best
 }
 
-/// Estime la durée d'une case par autocorrélation des attaques.
-///
-/// Une case vaut un quart de pulsation (double croche). Retourne 0,25 s si le
-/// morceau a moins de 4 attaques distinctes. Sert de repli quand l'audio n'est
-/// pas disponible pour un beat tracking.
 pub fn estimate_cell_duration(onsets: &[f64]) -> f64 {
     let mut distinct: Vec<f64> = onsets
         .iter()
@@ -121,12 +91,9 @@ pub fn estimate_cell_duration(onsets: &[f64]) -> f64 {
     lag as f64 * BIN_SECONDS / CELLS_PER_BEAT as f64
 }
 
-/// Construit les notes de tablature à partir des notes MIDI et de la grille.
 pub fn extract_notes(midi: &[MidiNote], tuning: &Tuning, grid: &Grid) -> Vec<TabNote> {
-    // Une hauteur par (case, hauteur) : min(début) et max(fin) des doublons.
     let mut by_cell: BTreeMap<i64, BTreeMap<i32, (f64, f64)>> = BTreeMap::new();
     for note in midi {
-        // Les notes avant le premier beat sont ramenées en case 0.
         let cell = grid.cell_for_time(note.start).max(0);
         let pitches = by_cell.entry(cell).or_default();
         let span = pitches.entry(note.pitch).or_insert((note.start, note.end));
@@ -136,7 +103,6 @@ pub fn extract_notes(midi: &[MidiNote], tuning: &Tuning, grid: &Grid) -> Vec<Tab
     let mut notes = Vec::new();
     for (cell, pitches) in &by_cell {
         let mut used_strings: Vec<usize> = Vec::new();
-        // Les notes les plus aiguës occupent d'abord les cordes qu'elles peuvent atteindre.
         for (pitch, (start, end)) in pitches.iter().rev() {
             if let Some((string, fret)) = assign_string_fret(*pitch, tuning, &used_strings) {
                 used_strings.push(string);
@@ -156,7 +122,6 @@ pub fn extract_notes(midi: &[MidiNote], tuning: &Tuning, grid: &Grid) -> Vec<Tab
     notes
 }
 
-/// Regroupe les notes par case de la grille, dans l'ordre de `notes`.
 pub fn build_cells(notes: &[TabNote]) -> BTreeMap<i64, Vec<&TabNote>> {
     let mut cells: BTreeMap<i64, Vec<&TabNote>> = BTreeMap::new();
     for note in notes {
@@ -165,11 +130,6 @@ pub fn build_cells(notes: &[TabNote]) -> BTreeMap<i64, Vec<&TabNote>> {
     cells
 }
 
-/// Rend la tablature ASCII, une case par double croche.
-///
-/// `tempo_bpm` n'apparaît dans l'en-tête que s'il est fini et strictement
-/// positif (pas de tempo connu). Un `beats_per_bar` nul est ignoré, comme le
-/// test de véracité du moteur Python.
 pub fn render_ascii(
     notes: &[TabNote],
     tuning: &Tuning,
@@ -182,7 +142,6 @@ pub fn render_ascii(
     let cells = build_cells(notes);
     let names = tuning_names(tuning);
     let max_cell = cells.keys().next_back().copied().unwrap_or(0);
-    // Une case de 4 caractères quand des harmoniques sont présentes (◇N).
     let width = if notes.iter().any(|note| note.harmonic) {
         4
     } else {
@@ -204,7 +163,6 @@ pub fn render_ascii(
         for string in (0..names.len()).rev() {
             let mut row = format!("{}|", names[string]);
             for cell in start..end {
-                // Une corde ne porte qu'une note par case : la frette la plus haute.
                 let on_string = cells.get(&cell).and_then(|in_cell| {
                     in_cell
                         .iter()
@@ -261,7 +219,6 @@ mod tests {
 
     #[test]
     fn lowest_fret_wins_and_used_strings_are_skipped() {
-        // Do4 (60) : frette 1 sur la corde de Si, frette 5 sur celle de Sol.
         assert_eq!(assign_string_fret(60, &STANDARD_TUNING, &[]), Some((4, 1)));
         assert_eq!(assign_string_fret(60, &STANDARD_TUNING, &[4]), Some((3, 5)));
         let all: Vec<usize> = (0..6).collect();

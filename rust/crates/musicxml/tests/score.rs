@@ -1,4 +1,3 @@
-//! Structure du MusicXML : accords, silences, mesures vides, en-tête.
 
 use autogamme_model::{Grid, TabNote, Tuning, STANDARD_TUNING};
 use autogamme_musicxml::to_musicxml;
@@ -7,7 +6,6 @@ fn count(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()
 }
 
-/// Note de tablature sur une case, à l'accordage classique.
 fn note(cell: i64, string: usize, fret: i32) -> TabNote {
     let grid = Grid::uniform(0.125);
     let (start, end) = grid.cell_span(cell);
@@ -33,7 +31,6 @@ fn render(notes: &[TabNote], bpm: f64, beats_per_bar: u8) -> String {
     )
 }
 
-/// Contenu de chaque `<note>` du document, dans l'ordre.
 fn note_blocks(xml: &str) -> Vec<&str> {
     xml.split("<note>")
         .skip(1)
@@ -45,7 +42,7 @@ fn note_blocks(xml: &str) -> Vec<&str> {
 fn chord_members_are_grouped_and_measures_filled() {
     let notes = [
         note(0, 0, 0),  // Mi2
-        note(0, 1, 2),  // Si2, même instant -> accord
+        note(0, 1, 2),  // B2, same onset -> chord
         note(5, 2, 3),  // Fa3
         note(32, 5, 0), // Mi4, mesure 3
     ];
@@ -86,12 +83,10 @@ fn chord_members_are_grouped_and_measures_filled() {
     );
     assert_eq!(count(second, "<pitch>"), 0);
 
-    // La note la plus grave ouvre l'accord, la suivante porte <chord/>.
     assert!(blocks[0].contains("<step>E</step>"));
     assert!(!blocks[0].contains("<chord/>"));
     assert!(blocks[1].contains("<chord/>"));
     assert!(blocks[1].contains("<step>B</step>"));
-    // Les hauteurs suivent les TabNote : Mi2, Si2, Fa3, Mi4.
     assert!(blocks[0].contains("<octave>2</octave>"));
     let fa3 = blocks
         .iter()
@@ -165,7 +160,6 @@ fn negative_cells_are_clamped_to_the_first_measure() {
 
 #[test]
 fn sharps_use_alter() {
-    // Ré#3 : corde de ré (50) + case 1.
     let xml = render(&[note(0, 2, 1)], 120.0, 4);
     assert!(xml.contains("<step>D</step>"));
     assert!(xml.contains("<alter>1</alter>"));
@@ -195,7 +189,6 @@ fn standard_tuning_keeps_plain_instrument_name() {
     assert!(!xml.contains("scordatura"));
 }
 
-/// La partition reste en notation standard : clé de sol 8vb, rien de tablature.
 #[test]
 fn standard_layout_is_g_clef_without_technical() {
     let notes = [note(0, 0, 3), note(0, 1, 2), note(4, 5, 1)];
@@ -209,7 +202,6 @@ fn standard_layout_is_g_clef_without_technical() {
     assert!(!xml.contains("<technical>"), "pas de corde ni de frette");
     assert!(!xml.contains("<fret>"));
     assert!(!xml.contains("<string>"));
-    // Le contenu musical reste complet.
     assert_eq!(count(&xml, "<pitch>"), 3);
     assert_eq!(count(&xml, "<chord/>"), 1);
     assert_eq!(count(&xml, "<measure number="), 1);

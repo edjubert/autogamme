@@ -1,40 +1,5 @@
-//! Génération du MusicXML de partition (remplace music21).
-//!
-//! Contrat (voir src/autogamme/score.py) : une partie "Guitar", nom
-//! d'instrument "Guitare (scordatura D A D A D F)" si l'accordage n'est pas le
-//! classique, tempo (per-minute), signature de mesure beats_per_bar/4, titre
-//! dans movement-title, notes quantifiées sur la grille (une note par (case,
-//! corde), durées = case).
-//!
-//! Deux sorties, même contenu musical :
-//!
-//! - [`write_musicxml`] / [`to_musicxml`] : la partition en notation standard,
-//!   clé de sol 8vb (`clef-octave-change -1`), sans `<staff-details>` ni
-//!   `<technical>`. C'est la partition affichée dans l'app (Verovio fait
-//!   `partition.svg`).
-//! - [`write_tab_musicxml`] / [`to_tab_musicxml`] : la tablature, clé
-//!   `<sign>TAB</sign>`, `<staff-details>` à six cordes et `<technical>` par
-//!   note. C'est la sortie rendue en tablature par MuseScore et Verovio.
-//!
-//! Divisions = 4 : une case (double croche) vaut une division, un temps en vaut
-//! quatre. Les cases vides d'une mesure sont comblées par des silences d'une
-//! case, une mesure entièrement vide par un silence de mesure.
-//!
-//! Les hauteurs écrites sont les hauteurs des [`TabNote`] (hauteur réelle MIDI),
-//! comme le fait le moteur Python : la clé 8vb porte déjà le décalage d'octave,
-//! on ne transpose pas une seconde fois.
-//!
-//! Tablature : `<staff-details>` avec `<staff-lines>6</staff-lines>` et les six
-//! `<staff-tuning>` (`line 1` = corde la plus grave), et par note frettée
-//! `<notations><technical>` avec `<fret>` puis `<string>` (numérotation
-//! MusicXML : `string 1` = corde la plus aiguë) et `<harmonic><natural/>` pour
-//! une harmonique naturelle.
-//!
-//! La clé de tablature n'est pas décorative : sans elle, MuseScore 4.7.8 garde
-//! une portée standard, applique quand même `<staff-lines>6</staff-lines>` (d'où
-//! une portée à six lignes) et jette les `<fret>`/`<string>` (il ne les lit que
-//! sur une portée reconnue comme tablature). C'est pourquoi les deux sorties
-//! sont distinctes plutôt que fusionnées dans un seul fichier.
+//! MusicXML score and tablature generation.
+
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,13 +7,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use autogamme_model::{Grid, TabNote, Tuning, CELLS_PER_BEAT, STANDARD_TUNING};
 
-/// Divisions par temps : une case (double croche) = une division.
 const DIVISIONS: i64 = CELLS_PER_BEAT;
 
-/// Durée d'une note ou d'un silence, en divisions (une case).
 const CELL_DURATION: i64 = 1;
 
-/// Nom de la figure d'une case : double croche.
 const CELL_TYPE: &str = "16th";
 
 const PART_ID: &str = "P1";
@@ -61,16 +23,12 @@ const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// Clé et éléments propres à la tablature.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Layout {
-    /// Notation standard, clé de sol 8vb (partition de l'app).
     Standard,
-    /// Tablature, clé TAB et `<staff-details>` (rendu tablature).
     Tablature,
 }
 
-/// Contenu musical commun aux deux sorties.
 struct Score<'a> {
     notes: &'a [TabNote],
     tuning: &'a Tuning,
@@ -97,7 +55,6 @@ impl<'a> Score<'a> {
     }
 }
 
-/// Écrit la partition en notation standard (clé de sol 8vb).
 pub fn write_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -108,12 +65,10 @@ pub fn write_musicxml(
     out: &Path,
 ) -> Result<()> {
     let score = Score::new(notes, tuning, title, bpm, beats_per_bar);
-    // La grille ne sert qu'à placer les cases en amont (durées fixées au contrat).
     let _ = grid;
     write(&score, Layout::Standard, out)
 }
 
-/// Écrit la tablature (clé TAB, `<staff-details>`, `<technical>`).
 pub fn write_tab_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -139,7 +94,6 @@ fn write(score: &Score, layout: Layout, out: &Path) -> Result<()> {
     std::fs::write(out, xml).with_context(|| format!("écriture de {}", out.display()))
 }
 
-/// Construit la partition standard en mémoire (même contrat que [`write_musicxml`]).
 pub fn to_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -155,7 +109,6 @@ pub fn to_musicxml(
     )
 }
 
-/// Construit la tablature en mémoire (même contrat que [`write_tab_musicxml`]).
 pub fn to_tab_musicxml(
     notes: &[TabNote],
     grid: &Grid,
@@ -187,7 +140,6 @@ fn render(score: &Score, layout: Layout) -> String {
         DEFAULT_BPM
     };
 
-    // Notes regroupées par mesure puis par case dans la mesure.
     let mut bars: BTreeMap<i64, BTreeMap<i64, Vec<TabNote>>> = BTreeMap::new();
     for note in notes {
         let cell = note.cell.max(0);
@@ -269,7 +221,6 @@ fn render(score: &Score, layout: Layout) -> String {
                     }
                 }
             }
-            // Mesure sans note : un seul silence de mesure.
             _ => push_measure_rest(&mut xml, measure_cells),
         }
         line(&mut xml, 2, "</measure>");
@@ -279,7 +230,6 @@ fn render(score: &Score, layout: Layout) -> String {
     xml
 }
 
-/// Nom d'instrument : les cordes en clair quand l'accordage n'est pas classique.
 fn instrument_name(tuning: &Tuning) -> String {
     if *tuning == STANDARD_TUNING {
         return PART_NAME.to_string();
@@ -288,12 +238,10 @@ fn instrument_name(tuning: &Tuning) -> String {
     format!("Guitare (scordatura {})", names.join(" "))
 }
 
-/// Nom de note sans octave (convention anglaise, dièses), ex. 65 -> "F".
 fn pitch_name(pitch: i32) -> &'static str {
     NOTE_NAMES[pitch.rem_euclid(12) as usize]
 }
 
-/// Découpe une hauteur MIDI en (degré, altération, octave MusicXML).
 fn pitch_parts(pitch: i32) -> (&'static str, Option<i32>, i32) {
     let name = pitch_name(pitch);
     let octave = pitch.div_euclid(12) - 1;
@@ -332,10 +280,6 @@ fn push_attributes(xml: &mut String, meter: i64, tuning: &Tuning, layout: Layout
     line(xml, 3, "</attributes>");
 }
 
-/// `<staff-details>` de la portée à six cordes, `line 1` = corde la plus grave.
-///
-/// Les hauteurs sont celles de l'accordage du document, donc les mêmes que les
-/// `<pitch>` : hauteur écrite = hauteur de la corde + frette.
 fn push_staff_details(xml: &mut String, tuning: &Tuning) {
     line(xml, 4, "<staff-details>");
     line(xml, 5, "<staff-lines>6</staff-lines>");
@@ -365,7 +309,6 @@ fn push_tempo(xml: &mut String, bpm: f64) {
     line(xml, 3, "</direction>");
 }
 
-/// Notes d'une même case : la plus grave sans `<chord/>`, les autres en accord.
 fn push_chord(xml: &mut String, group: &[TabNote], layout: Layout) {
     let mut pitches: Vec<TabNote> = group.to_vec();
     pitches.sort_by(|a, b| a.pitch.cmp(&b.pitch).then(a.string.cmp(&b.string)));
@@ -397,16 +340,10 @@ fn push_pitch_note(xml: &mut String, note: &TabNote, chord: bool, layout: Layout
     line(xml, 3, "</note>");
 }
 
-/// Numérotation MusicXML de la corde : 1 = la plus aiguë, 6 = la plus grave.
-///
-/// L'index interne d'une [`TabNote`] part de la corde la plus grave (0), d'où
-/// l'inversion. Un index hors des six cordes est ramené dans l'intervalle pour
-/// ne pas écrire une corde inexistante.
 fn string_number(string: usize) -> i32 {
     (6 - string as i32).clamp(1, 6)
 }
 
-/// Corde, frette et harmonique de la note.
 fn push_technical(xml: &mut String, note: &TabNote) {
     line(xml, 4, "<notations>");
     line(xml, 5, "<technical>");
@@ -425,7 +362,6 @@ fn push_technical(xml: &mut String, note: &TabNote) {
     line(xml, 4, "</notations>");
 }
 
-/// Silence d'une case.
 fn push_rest(xml: &mut String) {
     line(xml, 3, "<note>");
     line(xml, 4, "<rest/>");
@@ -435,7 +371,6 @@ fn push_rest(xml: &mut String) {
     line(xml, 3, "</note>");
 }
 
-/// Silence couvrant toute la mesure (mesure sans note).
 fn push_measure_rest(xml: &mut String, measure_cells: i64) {
     line(xml, 3, "<note>");
     line(xml, 4, "<rest measure=\"yes\"/>");
@@ -444,7 +379,6 @@ fn push_measure_rest(xml: &mut String, measure_cells: i64) {
     line(xml, 3, "</note>");
 }
 
-/// Entier quand le tempo est rond, une décimale sinon.
 fn format_number(value: f64) -> String {
     let rounded = value.round();
     if (value - rounded).abs() < 0.05 {

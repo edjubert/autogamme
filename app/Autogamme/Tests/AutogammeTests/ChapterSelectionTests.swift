@@ -2,9 +2,6 @@ import Foundation
 import XCTest
 @testable import Autogamme
 
-/// Logique de sélection de la feuille « Chapitres » : bascule, tout
-/// sélectionner/désélectionner et exclusivité du morceau entier. La vue ne fait
-/// que relayer ces règles, elles sont donc vérifiées ici.
 final class ChapterSelectionTests: XCTestCase {
     func testStartsOnTheWholeSong() {
         let selection = ChapterSelection()
@@ -28,7 +25,6 @@ final class ChapterSelectionTests: XCTestCase {
         selection.toggle(chapter: 1)
         XCTAssertTrue(selection.chapterIndices.isEmpty)
         XCTAssertTrue(selection.isEmpty)
-        // La génération retombe sur la vidéo entière, comme avant la sélection.
         XCTAssertEqual(selection.generationArgument, [nil])
     }
 
@@ -83,7 +79,6 @@ final class ChapterSelectionTests: XCTestCase {
         selection.restrict(to: [1, 2, 3])
         XCTAssertEqual(selection.chapterIndices, [1, 2])
 
-        // Le morceau entier n'est pas concerné par la liste rechargée.
         var wholeSong = ChapterSelection()
         wholeSong.restrict(to: [2])
         XCTAssertTrue(wholeSong.includesWholeSong)

@@ -1,8 +1,6 @@
 import AutogammeCore
 import Foundation
 
-/// Morceau importé depuis l'app macOS, stocké dans
-/// `Documents/Autogamme/<dossier>/` avec son `manifest.json`.
 struct ImportedScore: Identifiable {
     let folderName: String
     let directory: URL
@@ -31,14 +29,11 @@ struct ImportedScore: Identifiable {
         return url
     }
 
-    /// Un nom de fichier valide reste dans le dossier du morceau : pas de
-    /// séparateur, pas de remontée de chemin.
     static func isFileName(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".."
             && !name.contains("/") && !name.contains("\\") && !name.contains("\0")
     }
 
-    /// Manifeste complet et cohérent avec ce que le CLI Python écrit.
     static func validate(_ manifest: Manifest) -> Bool {
         manifest.files.names.allSatisfy(isFileName)
             && manifest.cellMs.isFinite && manifest.cellMs > 0
@@ -46,7 +41,6 @@ struct ImportedScore: Identifiable {
     }
 }
 
-/// `Manifest` n'est pas `Hashable` : l'identité d'un morceau reste son dossier.
 extension ImportedScore: Hashable {
     static func == (lhs: ImportedScore, rhs: ImportedScore) -> Bool {
         lhs.folderName == rhs.folderName && lhs.manifest == rhs.manifest

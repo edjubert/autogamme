@@ -1,10 +1,5 @@
 import XCTest
 
-/// Parcours du visualiseur Guitar Pro dans le simulateur.
-///
-/// Un test d'interface ne peut pas choisir un fichier dans le sélecteur de
-/// documents : l'app embarque une partition GP5 de référence et l'ouvre au
-/// lancement quand on lui passe `-autogamme-fixture-gp5` (build Debug).
 final class GuitarProViewerUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -17,8 +12,6 @@ final class GuitarProViewerUITests: XCTestCase {
 
         let play = app.buttons["guitarProPlay"]
         XCTAssertTrue(play.waitForExistence(timeout: 60), "le visualiseur ne s'ouvre pas")
-        // « Lecture seule » n'apparaît qu'une fois le lecteur prêt : le rendu et
-        // la soundfont sont passés.
         XCTAssertTrue(
             app.staticTexts["Lecture seule"].waitForExistence(timeout: 90),
             "alphaTab n'a pas fini de préparer la partition"
@@ -30,12 +23,9 @@ final class GuitarProViewerUITests: XCTestCase {
         attach(app, name: "07-guitar-pro-portrait")
 
         play.tap()
-        // Le bouton bascule sur Pause dès qu'alphaTab est en lecture.
         expectation(for: NSPredicate(format: "label == %@", "Pause"), evaluatedWith: play)
         waitForExpectations(timeout: 15)
 
-        // L'appui sur Lecture est le geste attendu par iOS : la page ne doit pas
-        // avoir à réclamer un second appui pour autoriser le son.
         let blocked = app.staticTexts
             .matching(NSPredicate(format: "label CONTAINS %@", "Son bloqué"))
             .firstMatch

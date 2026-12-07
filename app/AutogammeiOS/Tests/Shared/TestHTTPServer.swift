@@ -1,8 +1,6 @@
 import Foundation
 import Network
 
-/// Serveur HTTP minimal pour les tests : sert un manifeste et les fichiers
-/// annoncés, exige l'en-tête `X-Autogamme-Token` sur chaque requête.
 final class TestHTTPServer {
     struct Route {
         let path: String
@@ -74,7 +72,6 @@ final class TestHTTPServer {
         URL(string: "http://127.0.0.1:\(port)")!
     }
 
-    /// Chemins reçus, avec le jeton présenté (nil si l'en-tête manquait).
     var recordedRequests: [(path: String, token: String?)] {
         lock.lock()
         defer { lock.unlock() }

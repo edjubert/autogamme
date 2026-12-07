@@ -3,12 +3,9 @@ import CoreGraphics
 import XCTest
 @testable import AutogammeiOS
 
-/// Mise en page de la tablature native : découpage selon la largeur.
 final class TabLayoutTests: XCTestCase {
-    // MARK: - Cases par système
 
     func testPortraitWidthFitsOneWholeMeasure() {
-        // iPhone en portrait : environ 361 pt utiles, soit 16 cases à 4/4.
         XCTAssertEqual(TabLayout.cellsPerSystem(forWidth: 361, beatsPerBar: 4), 16)
     }
 
@@ -21,8 +18,6 @@ final class TabLayoutTests: XCTestCase {
     }
 
     func testRoundingNeverExceedsTheAvailableWidth() {
-        // Entre 8 et 15 cases utilisables on garde le minimum de 8, sinon on
-        // tombe sur un nombre entier de mesures.
         for width in stride(from: 300.0, through: 700.0, by: 7.0) {
             let cells = TabLayout.cellsPerSystem(forWidth: CGFloat(width), beatsPerBar: 4)
             XCTAssertTrue(
@@ -59,7 +54,6 @@ final class TabLayoutTests: XCTestCase {
         )
     }
 
-    // MARK: - Systèmes
 
     func testEmptyDocumentShowsOneSystem() {
         XCTAssertEqual(TabLayout.systems(lastCell: 0, cellsPerSystem: 16), [0])
@@ -78,7 +72,6 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(systems.last, 4096)
     }
 
-    // MARK: - Géométrie
 
     func testSystemLayoutFillsWidthAndKeepsRowsAligned() {
         let layout = TabLayout.systemLayout(
@@ -95,7 +88,6 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.width, 361, accuracy: 0.001)
         XCTAssertEqual(layout.cellStart(16), layout.labelWidth, accuracy: 0.001)
         XCTAssertEqual(layout.cellCenter(31), layout.width - layout.cellWidth / 2, accuracy: 0.001)
-        // Rangée 0 = corde la plus aiguë, la plus grave en bas.
         XCTAssertEqual(layout.row(forString: 5), 0)
         XCTAssertEqual(layout.row(forString: 0), 5)
         XCTAssertEqual(layout.cell(atX: layout.cellCenter(20)), 20)

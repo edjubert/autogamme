@@ -20,7 +20,6 @@ struct DetailView: View {
         let svg: URL?
         let pdf: PDFDocument?
         let tablature: Tablature?
-        /// Document de tablature éditable (tablature.json), source du manche.
         let document: TabDocument?
     }
 
@@ -30,7 +29,6 @@ struct DetailView: View {
     @State private var isSharing = false
     @StateObject private var player = Player()
 
-    /// Clé de rechargement : change quand l'accordage ou les sorties changent.
     private var reloadKey: String {
         let files = generation.manifest.files
         return [
@@ -230,8 +228,6 @@ struct DetailView: View {
         return cell
     }
 
-    /// Case de tablature correspondant à la position du lecteur, sans borne :
-    /// le manche n'a pas de longueur écrite à respecter.
     private var playbackCell: Int? {
         let cellMs = generation.manifest.cellMs
         guard player.duration > 0, generation.manifest.noteCount > 0, cellMs > 0,
@@ -257,8 +253,6 @@ struct DetailView: View {
         }
     }
 
-    /// Accordage du manche : celui du document, qui indexe les frettes, sinon
-    /// celui du manifeste, sinon celui de la génération.
     private func tuning(for document: TabDocument) -> [Int] {
         if document.tuning.count >= 2 { return document.tuning }
         if let tuning = generation.manifest.tuning, tuning.count >= 2 { return tuning }

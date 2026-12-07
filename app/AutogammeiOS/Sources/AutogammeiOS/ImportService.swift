@@ -27,8 +27,6 @@ enum ImportError: LocalizedError {
     }
 }
 
-/// Télécharge un morceau depuis le serveur HTTP de l'app macOS :
-/// manifeste puis chaque fichier annoncé, avec l'en-tête `X-Autogamme-Token`.
 @MainActor
 final class ImportService: ObservableObject {
     enum Phase: Equatable {
@@ -119,8 +117,6 @@ final class ImportService: ObservableObject {
         } catch is CancellationError {
             phase = .idle
         } catch {
-            // URLSession signale une annulation par URLError.cancelled, pas par
-            // CancellationError : l'utilisateur a demandé l'arrêt, pas un échec.
             phase = Task.isCancelled ? .idle : .failed(Self.displayMessage(for: error))
         }
         if let incoming {

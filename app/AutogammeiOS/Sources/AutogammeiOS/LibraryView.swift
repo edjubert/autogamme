@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Écran 1 : morceaux importés, avec titre, date et ouverture.
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var imports: ImportService

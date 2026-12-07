@@ -1,5 +1,3 @@
-//! Outils qui manipulent `tablature.json` : lecture filtrée, édition et
-//! analyse (statistiques, passages suspects).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,22 +12,14 @@ use crate::args::{
 use crate::document;
 use crate::workspace::Workspace;
 
-/// Plus de notes que de cordes dans une seule case : impossible à jouer.
 const MAX_NOTES_PER_CELL: usize = 6;
-/// Densité jugée suspecte, en notes par seconde locale.
 const MAX_NOTES_PER_SECOND: f64 = 12.0;
-/// Écart de main au-delà duquel un passage est signalé, en frettes.
 const MAX_HAND_SHIFT: i32 = 5;
-/// Hauteurs jouables sur une guitare (E1 à C7), pour repérer une tessiture
-/// aberrante après changement d'accordage.
 const PLAYABLE_LOW: i32 = 24;
 const PLAYABLE_HIGH: i32 = 96;
-/// Frettes où une harmonique naturelle est disponible.
 const HARMONIC_FRETS: [i32; 4] = [5, 7, 12, 19];
-/// Nombre de passages détaillés renvoyés pour chaque catégorie.
 const MAX_REPORTED: usize = 100;
 
-/// Document chargé et reconstruit en notes, grille et accordage.
 struct Analysis {
     tab: TabDocument,
     notes: Vec<TabNote>,
@@ -48,7 +38,6 @@ fn analyse(dir: &Path) -> Result<Analysis> {
     })
 }
 
-/// `tablature_read` : notes du document, filtrées.
 pub fn read(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir", "cell_start", "cell_end", "string", "fret"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -85,7 +74,6 @@ pub fn read(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// `tablature_set_note` : ajoute ou remplace une note.
 pub fn set_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir", "cell", "string", "fret", "harmonic"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -118,7 +106,6 @@ pub fn set_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// `tablature_remove_note` : supprime la note d'une position.
 pub fn remove_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir", "cell", "string"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -145,7 +132,6 @@ pub fn remove_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// `tablature_move_note` : déplace une note vers une autre case/corde.
 pub fn move_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(
         args,
@@ -187,7 +173,6 @@ pub fn move_note(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// Position de main par case : la frette la plus basse jouée.
 fn hand_positions(notes: &[TabNote]) -> BTreeMap<i64, i32> {
     let mut positions: BTreeMap<i64, i32> = BTreeMap::new();
     for note in notes {
@@ -199,7 +184,6 @@ fn hand_positions(notes: &[TabNote]) -> BTreeMap<i64, i32> {
     positions
 }
 
-/// Durée couverte par les notes, en secondes.
 fn span_seconds(notes: &[TabNote], grid: &Grid) -> f64 {
     if notes.is_empty() {
         return 0.0;
@@ -225,7 +209,6 @@ fn median(values: &[i32]) -> f64 {
     }
 }
 
-/// `tablature_stats` : synthèse jouable du document.
 pub fn stats(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -276,7 +259,6 @@ pub fn stats(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// `review` : passages suspects, sans modifier le document.
 pub fn review(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -325,8 +307,6 @@ pub fn review(args: &Arguments, workspace: &Workspace) -> Result<Value> {
             }));
         }
     }
-    // Un temps ne peut pas dépasser 12 notes par seconde locale, seuil déduit
-    // du tempo autour de la case.
     let mut per_beat: BTreeMap<i64, usize> = BTreeMap::new();
     for note in &analysis.notes {
         *per_beat.entry(note.cell.div_euclid(4)).or_insert(0) += 1;
@@ -391,7 +371,6 @@ pub fn review(args: &Arguments, workspace: &Workspace) -> Result<Value> {
 
     let total = tessiture.len() + density.len() + hands.len() + harmonics.len();
     let mut issues: Vec<&Value> = Vec::new();
-    // Les dépassements de tessiture passent en premier : ce sont des erreurs.
     for group in [&tessiture, &density, &hands, &harmonics] {
         issues.extend(group.iter());
     }
@@ -420,7 +399,6 @@ fn round2(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-/// Écrit un document prêt pour les outils (utilisé par les tests unitaires).
 #[cfg(test)]
 pub fn fixture(dir: &Path, notes: &[(i64, usize, i32, bool)]) -> Result<()> {
     use anyhow::Context as _;

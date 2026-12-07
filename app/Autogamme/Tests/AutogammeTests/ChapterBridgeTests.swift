@@ -2,8 +2,6 @@ import Foundation
 import XCTest
 @testable import Autogamme
 
-/// Contrat entre l'app et `autogamme --chapters --thumbnails` : arguments
-/// passés, chemin des vignettes et dossier de cache par URL.
 final class ChapterBridgeTests: XCTestCase {
     func testChaptersPassesTheThumbnailsDirectory() async throws {
         let dir = FileManager.default.temporaryDirectory
@@ -46,7 +44,6 @@ final class ChapterBridgeTests: XCTestCase {
         XCTAssertEqual(chapters[0].thumbnail, "/Users/moi/Library/thumbnails/1.jpg")
         XCTAssertEqual(chapters[0].durationLabel, "04:20")
 
-        // Sans `--thumbnails`, le JSON d'origine reste lisible.
         let plain = """
         [{"index": 1, "title": "Introduction", "start": 0, "end": 260.5}]
         """

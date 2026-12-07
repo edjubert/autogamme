@@ -1,4 +1,3 @@
-//! PDF de tablature : en-tête, taille, pagination et écrasement du fichier.
 
 use std::path::{Path, PathBuf};
 
@@ -12,14 +11,12 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// Opérations de contenu de la première page du PDF.
 fn first_page_operations(path: &Path) -> anyhow::Result<Vec<Operation>> {
     let doc = lopdf::Document::load(path)?;
     let id = *doc.get_pages().values().next().expect("une page au moins");
     Ok(doc.get_and_decode_page_content(id)?.operations)
 }
 
-/// Coordonnées d'une opération de tracé, en points.
 fn coordinates(operation: &Operation) -> Option<(f32, f32)> {
     match (operation.operands.first()?, operation.operands.get(1)?) {
         (Object::Real(x), Object::Real(y)) => Some((*x, *y)),
@@ -28,7 +25,6 @@ fn coordinates(operation: &Operation) -> Option<(f32, f32)> {
     }
 }
 
-/// Polygones remplis (losanges) du flux de contenu, sommets en points.
 fn filled_polygons(operations: &[Operation]) -> Vec<Vec<(f32, f32)>> {
     let mut polygons = Vec::new();
     let mut current: Vec<(f32, f32)> = Vec::new();
@@ -52,10 +48,6 @@ fn filled_polygons(operations: &[Operation]) -> Vec<Vec<(f32, f32)>> {
     polygons
 }
 
-/// Textes dessinés, avec la position du curseur de texte.
-///
-/// Les chaînes du PDF sont encodées en WinAnsi (polices standard), d'où le
-/// décodage explicite avant comparaison.
 fn drawn_texts(operations: &[Operation]) -> Vec<(f32, f32, String)> {
     let mut cursor = (0.0, 0.0);
     let mut texts = Vec::new();
@@ -78,7 +70,6 @@ fn drawn_texts(operations: &[Operation]) -> Vec<(f32, f32, String)> {
     texts
 }
 
-/// Corps de la première police utilisée, celle du titre.
 fn first_font_size(operations: &[Operation]) -> Option<f32> {
     operations
         .iter()
@@ -90,7 +81,6 @@ fn first_font_size(operations: &[Operation]) -> Option<f32> {
         })
 }
 
-/// Six cordes à vide, une par case, comme `tiny.mid` (0,5 s d'écart).
 fn open_string_notes() -> Vec<TabNote> {
     (0..6)
         .map(|string| TabNote {
@@ -131,7 +121,6 @@ fn pdf_starts_with_header_and_overwrites() -> anyhow::Result<()> {
         "PDF trop petit au second appel : {} octets",
         second.len()
     );
-    // Un fichier écrasé, pas concaténé : la taille reste celle d'un seul PDF.
     let delta = (second.len() as f64 - first.len() as f64).abs();
     assert!(
         delta < first.len() as f64 * 0.1,
@@ -151,7 +140,6 @@ fn pdf_starts_with_header_and_overwrites() -> anyhow::Result<()> {
 fn systems_paginate_and_skip_empty_ones() -> anyhow::Result<()> {
     let out = std::env::temp_dir().join("autogamme_render_tab_pages.pdf");
     let grid = Grid::uniform(0.125);
-    // 4/4 : 32 cases par système. Dix systèmes, dont un vide (case 96) sauté.
     let notes: Vec<TabNote> = (0..10)
         .filter(|index| *index != 3)
         .map(|index| TabNote {
@@ -170,7 +158,6 @@ fn systems_paginate_and_skip_empty_ones() -> anyhow::Result<()> {
     let bytes = std::fs::read(&out)?;
     assert!(bytes.starts_with(b"%PDF"));
     let pages = lopdf::Document::load(&out)?.get_pages().len();
-    // Neuf systèmes dessinés, six par page.
     assert_eq!(pages, 2, "pages du PDF");
 
     std::fs::remove_file(&out).ok();
@@ -252,7 +239,6 @@ fn harmonic_notes_draw_a_diamond_before_the_fret() -> anyhow::Result<()> {
         max_y - min_y
     );
 
-    // Le numéro de frette est dessiné à droite du losange.
     let fret = drawn_texts(&operations)
         .into_iter()
         .find(|(_, _, text)| text == "12")

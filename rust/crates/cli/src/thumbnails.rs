@@ -1,7 +1,3 @@
-//! Vignettes de chapitre : un JPEG par chapitre, extrait du flux vidéo HLS.
-//!
-//! ffmpeg saute directement au segment utile d'une playlist HLS, donc une
-//! vignette coûte quelques secondes au lieu du téléchargement de la vidéo.
 
 use std::fs;
 use std::path::Path;
@@ -15,29 +11,19 @@ use anyhow::{bail, Context, Result};
 use crate::chapters::Chapter;
 use crate::format_seconds;
 
-/// Part de la durée du chapitre après laquelle la frame est prise.
 const OFFSET_RATIO: f64 = 0.1;
-/// Plafond du décalage, pour éviter les frames de transition.
 const MAX_OFFSET: f64 = 20.0;
-/// Plafond de vignettes extraites en parallèle.
 const MAX_THREADS: usize = 4;
 
-/// Nom du JPEG d'un chapitre, indexé à partir de 1.
 pub fn file_name(index: usize) -> String {
     format!("{index}.jpg")
 }
 
-/// Instant de capture d'un chapitre : 10 % de sa durée, plafonné à 20 s.
 pub fn capture_time(chapter: &Chapter) -> f64 {
     let span = (chapter.end - chapter.start).max(0.0);
     chapter.start.max(0.0) + (span * OFFSET_RATIO).min(MAX_OFFSET)
 }
 
-/// Extrait une vignette par chapitre dans `directory` et renseigne son chemin.
-///
-/// Une vignette déjà écrite et non vide est réutilisée. Un échec ponctuel
-/// laisse le chapitre sans vignette. L'erreur renvoyée ne concerne que
-/// l'indisponibilité du flux vidéo.
 pub fn attach(chapters: &mut [Chapter], directory: &Path, video_url: &str) -> Result<()> {
     if chapters.is_empty() {
         return Ok(());
@@ -64,14 +50,12 @@ pub fn attach(chapters: &mut [Chapter], directory: &Path, video_url: &str) -> Re
     Ok(())
 }
 
-/// Chemin absolu de la vignette déjà présente, sinon `None`.
 fn existing_thumbnail(chapter: &Chapter, directory: &Path) -> Option<String> {
     let target = directory.join(file_name(chapter.index));
     let size = fs::metadata(&target).ok()?.len();
     (size > 0).then(|| target.to_string_lossy().to_string())
 }
 
-/// URL du flux vidéo HLS, première ligne renvoyée par yt-dlp.
 pub fn video_stream_url(url: &str) -> Result<String> {
     let output = Command::new("yt-dlp")
         .args(["-f", "bestvideo[height<=360][protocol*=m3u8]", "-g", url])
@@ -89,7 +73,6 @@ pub fn video_stream_url(url: &str) -> Result<String> {
     Ok(stream.to_string())
 }
 
-/// Extrait les vignettes manquantes, au plus `MAX_THREADS` en parallèle.
 fn render_all(
     chapters: &[Chapter],
     pending: &[usize],
@@ -130,7 +113,6 @@ fn render_all(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Extrait une frame du flux HLS à l'instant de capture du chapitre.
 fn render(stream: &str, chapter: &Chapter, target: &Path) -> Result<()> {
     let status = Command::new("ffmpeg")
         .args(["-y", "-loglevel", "error", "-nostdin", "-f", "hls"])
@@ -243,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "réseau : résout le flux vidéo et extrait la vignette avec yt-dlp/ffmpeg"]
+    #[ignore = "network: resolves the video stream and extracts the thumbnail with yt-dlp/ffmpeg"]
     fn renders_a_thumbnail_from_a_real_video() {
         let root = tempfile::tempdir().expect("dossier temporaire");
         let directory = root.path().join("vignettes");

@@ -1,11 +1,5 @@
 import XCTest
 
-/// Parcours réel dans le simulateur : import manuel depuis un serveur local,
-/// ouverture du morceau puis accordeur.
-///
-/// Par défaut le serveur sert des données synthétiques. Pour rejouer le
-/// parcours sur un dossier de génération réel :
-/// `TEST_RUNNER_AUTOGAMME_REAL_GENERATION_DIR=/chemin/absolu`.
 final class ImportFlowUITests: XCTestCase {
     private var server: TestHTTPServer!
     private var scoreTitle = UITestData.title
@@ -44,8 +38,6 @@ final class ImportFlowUITests: XCTestCase {
 
         back.tap()
 
-        // Repli Fichiers : le sélecteur de documents s'ouvre depuis l'onglet
-        // Importer, puis se referme sans rien choisir.
         app.tabBars.buttons["Importer"].tap()
         app.buttons["pickFile"].tap()
         let cancel = app.buttons["Annuler"].firstMatch
@@ -65,8 +57,6 @@ final class ImportFlowUITests: XCTestCase {
         attachScreenshot(app, name: "06-accordeur")
     }
 
-    /// Les trois modes d'affichage, en portrait puis en paysage : la tablature
-    /// native se redécoupe et « Les deux » change de sens de séparation.
     func testDetailModesFollowRotation() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestReset"]
@@ -110,7 +100,6 @@ final class ImportFlowUITests: XCTestCase {
         back.tap()
     }
 
-    // MARK: - Étapes
 
     private func importScore(in app: XCUIApplication) throws {
         app.tabBars.buttons["Importer"].tap()
@@ -123,7 +112,6 @@ final class ImportFlowUITests: XCTestCase {
         let tokenField = app.textFields["token"]
         tokenField.tap()
         tokenField.typeText(UITestData.token)
-        // Le retour ferme le clavier pour laisser le bouton accessible.
         tokenField.typeText("\n")
 
         let download = app.buttons["download"]
@@ -149,9 +137,7 @@ final class ImportFlowUITests: XCTestCase {
         return back
     }
 
-    // MARK: - Repères d'interface
 
-    /// Laisse la rotation se terminer avant la capture.
     private func waitForRotation() {
         Thread.sleep(forTimeInterval: 1.5)
     }

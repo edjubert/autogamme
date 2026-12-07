@@ -1,5 +1,3 @@
-//! Tests d'intégration du crate tab : comparaison aux fixtures d'or produites
-//! par le moteur Python (src/autogamme/tab.py).
 
 use std::path::PathBuf;
 
@@ -70,12 +68,9 @@ fn open_strings_use_the_lowest_possible_fret() {
             Some((string, 0))
         );
     }
-    // Do4 : frette 1 sur la corde de Si plutôt que 5 sur celle de Sol.
     assert_eq!(assign_string_fret(60, &STANDARD_TUNING, &[]), Some((4, 1)));
-    // Hors tessiture : sous le mi grave, au-delà de la 24e frette.
     assert_eq!(assign_string_fret(39, &STANDARD_TUNING, &[]), None);
     assert_eq!(assign_string_fret(89, &STANDARD_TUNING, &[]), None);
-    // Les cordes déjà prises sont exclues.
     assert_eq!(assign_string_fret(64, &STANDARD_TUNING, &[5]), Some((4, 5)));
 }
 
@@ -119,7 +114,6 @@ fn build_cells_groups_notes_by_cell() {
     assert_eq!(keys, [0, 4, 8, 12, 16, 20]);
     assert!(cells.values().all(|in_cell| in_cell.len() == 1));
 
-    // Un accord : une seule case, notes de la plus aiguë à la plus grave.
     let chord = vec![
         midi_note(0.0, 0.5, 64),
         midi_note(0.0, 0.5, 67),
@@ -165,13 +159,10 @@ fn duplicate_pitches_per_cell_are_merged_and_negative_cells_clamped() {
 
 #[test]
 fn cell_duration_comes_from_onset_autocorrelation() {
-    // Attaques toutes les 0,25 s : pulsation 0,25 s, case = 0,0625 s.
     let onsets: Vec<f64> = (0..8).map(|index| index as f64 * 0.25).collect();
     assert_eq!(estimate_cell_duration(&onsets), 0.0625);
-    // Attaques toutes les 0,5 s : case = 0,125 s.
     let onsets: Vec<f64> = (0..6).map(|index| index as f64 * 0.5).collect();
     assert_eq!(estimate_cell_duration(&onsets), 0.125);
-    // Moins de 4 attaques distinctes : repli sur 0,25 s.
     assert_eq!(estimate_cell_duration(&[0.0, 0.5]), 0.25);
     assert_eq!(estimate_cell_duration(&[0.0, 0.001, 0.002]), 0.25);
 }

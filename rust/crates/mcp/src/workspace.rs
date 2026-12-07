@@ -1,22 +1,14 @@
-//! Bac à sable des chemins : tout accès fichier des outils reste sous
-//! `AUTOGAMME_WORKSPACE` (ou le dossier courant à défaut).
-//!
-//! Les chemins reçus du client sont relatifs à cette racine, ou absolus. Dans
-//! les deux cas ils sont canonicalisés avant vérification : une traversée
-//! (`..`), un lien symbolique ou un chemin absolu hors racine sont refusés.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
-/// Racine autorisée pour les lectures et écritures des outils.
 #[derive(Debug, Clone)]
 pub struct Workspace {
     root: PathBuf,
 }
 
 impl Workspace {
-    /// Racine issue de `AUTOGAMME_WORKSPACE`, sinon le dossier courant.
     pub fn from_env() -> Result<Self> {
         match std::env::var_os("AUTOGAMME_WORKSPACE") {
             Some(value) if !value.is_empty() => Self::new(Path::new(&value)),
@@ -41,7 +33,6 @@ impl Workspace {
         &self.root
     }
 
-    /// Chemin existant (fichier ou dossier), canonicalisé et vérifié.
     pub fn resolve(&self, input: &str) -> Result<PathBuf> {
         let joined = self.join(input)?;
         let canonical = joined
@@ -51,7 +42,6 @@ impl Workspace {
         Ok(canonical)
     }
 
-    /// Dossier existant.
     pub fn resolve_dir(&self, input: &str) -> Result<PathBuf> {
         let path = self.resolve(input)?;
         if !path.is_dir() {
@@ -60,7 +50,6 @@ impl Workspace {
         Ok(path)
     }
 
-    /// Fichier existant.
     pub fn resolve_file(&self, input: &str) -> Result<PathBuf> {
         let path = self.resolve(input)?;
         if !path.is_file() {
@@ -69,7 +58,6 @@ impl Workspace {
         Ok(path)
     }
 
-    /// Dossier de sortie, créé au besoin.
     pub fn resolve_output_dir(&self, input: &str) -> Result<PathBuf> {
         let joined = self.join(input)?;
         if joined.exists() {
@@ -82,8 +70,6 @@ impl Workspace {
             }
             return Ok(canonical);
         }
-        // Vérifie l'ancêtre existant avant toute création, pour ne jamais créer
-        // un dossier hors de la racine.
         let ancestor = deepest_existing(&joined)?;
         self.ensure_inside(&ancestor)?;
         std::fs::create_dir_all(&joined)
@@ -123,7 +109,6 @@ impl Workspace {
     }
 }
 
-/// Plus proche ancêtre existant, canonicalisé.
 fn deepest_existing(path: &Path) -> Result<PathBuf> {
     let mut current = path.to_path_buf();
     loop {

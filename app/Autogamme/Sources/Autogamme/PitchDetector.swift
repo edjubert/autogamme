@@ -3,8 +3,6 @@ import AutogammeCore
 import Combine
 import Foundation
 
-/// Accordeur macOS : le tap audio accumule des trames et délègue toute la
-/// décision au `PitchTracker` partagé, qui lisse la note et les cents.
 @MainActor
 final class PitchDetector: ObservableObject {
     enum State: Equatable {
@@ -14,7 +12,6 @@ final class PitchDetector: ObservableObject {
         case failed(String)
     }
 
-    /// Dernier état publié par le suivi de hauteur.
     @Published private(set) var reading = PitchState.idle
     @Published private(set) var state: State = .idle
 
@@ -24,7 +21,6 @@ final class PitchDetector: ObservableObject {
     private var collector: PitchFrameCollector?
     private var tuning: Tuning?
 
-    /// Accordage de référence : les hauteurs sont accrochées à ses cordes à vide.
     func setTuning(_ tuning: Tuning?) {
         self.tuning = tuning
         collector?.setTuning(tuning)
@@ -109,8 +105,6 @@ final class PitchDetector: ObservableObject {
     ) {
         input.installTap(onBus: 0, bufferSize: collector.bufferSize, format: format) { [weak self] buffer, _ in
             collector.consume(buffer) { pitch in
-                // Le suivi publie à chaque trame (85 ms) : la stabilité vient du
-                // lissage, plus d'un garde-fou de publication ici.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.captureID == id, self.reading != pitch else { return }
                     self.reading = pitch
@@ -130,10 +124,7 @@ final class PitchDetector: ObservableObject {
     }
 }
 
-/// Accumule les buffers du tap en trames fixes, puis les confie au suivi partagé.
-/// Seul le fil audio appelle `consume` ; l'accordage peut changer depuis l'UI.
 final class PitchFrameCollector: @unchecked Sendable {
-    /// 85 ms à 48 kHz : assez pour cinq périodes de la corde la plus grave.
     private static let frameCount = 4_096
 
     let bufferSize = AVAudioFrameCount(frameCount)

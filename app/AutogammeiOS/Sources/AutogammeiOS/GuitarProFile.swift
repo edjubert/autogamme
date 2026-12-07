@@ -1,17 +1,11 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// Formats Guitar Pro que le visualiseur sait afficher (alphaTab lit GP3/4/5,
-/// GPX et GP7). Les identifiants sont déclarés dans `Info.plist` en
-/// `UTImportedTypeDeclarations` et `CFBundleDocumentTypes` pour que Fichiers,
-/// AirDrop et le sélecteur de documents ouvrent l'app.
 enum GuitarProFormat {
     static let extensions = ["gp3", "gp4", "gp5", "gpx", "gp7"]
 
     static func identifier(_ ext: String) -> String { "com.autogamme.guitar-pro.\(ext)" }
 
-    /// Types proposés au sélecteur, avec `public.data` en repli quand
-    /// LaunchServices ne connaît pas les identifiants déclarés.
     static var importables: [UTType] {
         extensions.compactMap { UTType(importedAs: identifier($0), conformingTo: .data) } + [.data]
     }
@@ -20,15 +14,11 @@ enum GuitarProFormat {
         extensions.contains(url.pathExtension.lowercased())
     }
 
-    /// Liste lisible dans les messages d'erreur : « .gp3, .gp4, … ».
     static var acceptedExtensions: String {
         extensions.map { "." + $0 }.joined(separator: ", ")
     }
 }
 
-/// Fichier ouvert par le visualiseur. Le contenu est lu une fois à l'ouverture :
-/// plus aucune dépendance au droit d'accès du sélecteur de fichiers, ni à la
-/// durée de vie de l'autorisation système accordée pour un AirDrop.
 struct GuitarProFile: Identifiable {
     let id = UUID()
     let url: URL
@@ -53,15 +43,11 @@ enum GuitarProFileError: LocalizedError, Equatable {
     }
 }
 
-/// Ouverture d'un fichier Guitar Pro, sans interface : utilisé par le sélecteur
-/// de documents, par `onOpenURL` (Fichiers, AirDrop, Mail) et par les tests.
 struct GuitarProFileReader {
     func read(_ url: URL) throws -> GuitarProFile {
         guard GuitarProFormat.supports(url) else {
             throw GuitarProFileError.unsupportedFormat(url.pathExtension.lowercased())
         }
-        // Un fichier reçu d'une autre app arrive avec une autorisation
-        // temporaire : sans elle, la lecture échoue.
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
@@ -82,18 +68,12 @@ struct GuitarProFileReader {
     }
 }
 
-/// État de l'ouverture, partagé entre l'onglet Importer, la bibliothèque et la
-/// feuille de visualisation.
 @MainActor
 final class GuitarProOpener: ObservableObject {
-    /// Fichier à afficher : non nul, la feuille s'ouvre.
     @Published var file: GuitarProFile?
-    /// Dernier refus, effacé par la fermeture de l'alerte.
     @Published var error: String?
 
     private let reader: GuitarProFileReader
-    /// `onOpenURL` et `application(_:open:)` livrent la même URL : on garde de
-    /// quoi reconnaître le doublon.
     private var lastSubmission: (url: URL, date: Date)?
 
     init(reader: GuitarProFileReader = GuitarProFileReader()) {

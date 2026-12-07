@@ -1,20 +1,13 @@
 import AutogammeCore
 import SwiftUI
 
-/// Manche de guitare classique : le dessin de `NeckCanvas`, le choix des notes
-/// affichées et le défilement horizontal. Le surlignage suit `cursorCell` sans
-/// recharger le document.
 struct NeckView: View {
     let document: TabDocument
-    /// Hauteurs MIDI des cordes, de la plus grave à la plus aiguë.
     let tuning: [Int]
     let cursorCell: Int?
 
     @State private var mode: NeckDisplayMode = .wholeSong
-    /// Décalage choisi à la main en faisant glisser le manche. `nil` laisse la
-    /// vue suivre la case courante.
     @State private var manualOffset: CGFloat?
-    /// Décalage au début d'un glissement, pour ne pas cumuler les translations.
     @State private var dragOrigin: CGFloat?
 
     private var fretCount: Int {
@@ -25,7 +18,6 @@ struct NeckView: View {
         NeckWindow.notes(document.notes, mode: mode, cursorCell: cursorCell)
     }
 
-    /// Frette à ramener dans la vue pendant la lecture.
     private var focusFret: Int? {
         NeckWindow.focusFret(document.notes, cursorCell: cursorCell)
     }
@@ -81,13 +73,10 @@ struct NeckView: View {
         .contentShape(Rectangle())
         .gesture(pan(layout, viewportWidth: viewportWidth, currentOffset: offset))
         .onChange(of: focusFret) { _, _ in
-            // La lecture reprend la main sur un déplacement manuel.
             withAnimation(.easeInOut(duration: 0.25)) { manualOffset = nil }
         }
     }
 
-    /// Décalage affiché : celui du geste en cours, sinon celui qui amène la case
-    /// courante dans la vue.
     private func horizontalOffset(_ layout: NeckLayout, viewportWidth: CGFloat) -> CGFloat {
         if let manualOffset {
             return min(max(manualOffset, 0), max(0, layout.width - viewportWidth))
@@ -96,7 +85,6 @@ struct NeckView: View {
         return layout.offset(centeringFret: fret, viewportWidth: viewportWidth)
     }
 
-    /// Glissement horizontal du manche, quand le morceau dépasse la vue.
     private func pan(
         _ layout: NeckLayout, viewportWidth: CGFloat, currentOffset: CGFloat
     ) -> some Gesture {

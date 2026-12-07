@@ -1,26 +1,5 @@
-//! Décodage audio, suivi de tempo et estimation de la mesure.
-//!
-//! - decode_mono : décode un fichier (wav/mp3/...) en mono f32 au taux demandé
-//!   (rééchantillonnage simple accepté, qualité suffisante pour l'analyse).
-//! - analyse_rhythm : analyse complète en un passage (beats, tempo, mesure).
-//! - beat_times / meter : accès fins à cette analyse, sans recalcul.
-//!
-//! Le suivi de tempo reproduit librosa.beat.beat_track (flux spectral en log sur
-//! une STFT 2048/512, tempo par autocorrélation, suivi dynamique gaussien puis
-//! backtracking). Seuils identiques au moteur Python : moins de 2 s d'audio,
-//! audio silencieux ou moins de 4 beats détectés donnent `None`.
-//!
-//! Correction d'octave rythmique : après l'autocorrélation, les niveaux ÷3, ÷2,
-//! ×1, ×2 et ×3 de la période candidate sont suivis séparément et l'on retient
-//! celui dont les beats captent le plus d'énergie d'onsets, pondéré par une loi
-//! a priori resserrée autour de 110 BPM. Sans cela, une musique à subdivision
-//! régulière (clics à 240 sous un tempo de 120) verrouille sur la subdivision.
-//!
-//! Écarts assumés avec librosa : ni l'enveloppe d'onsets ni les noyaux du suivi
-//! dynamique ne sont reproduits au coefficient près. Sur les clics de test
-//! (0,499 s réels entre deux clics), le tempo estime 120,1 BPM ; les beats
-//! tombent sur des trames entières, donc les intervalles alternent entre 0,488
-//! et 0,511 s, soit ±2,2 % autour de la valeur théorique.
+//! Audio decoding, beat tracking, and meter estimation.
+
 
 use std::path::Path;
 
@@ -35,47 +14,33 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-/// Taille de la fenêtre STFT, en échantillons.
 const FFT_SIZE: usize = 2048;
 
-/// Pas entre deux trames STFT, en échantillons.
 const HOP: usize = 512;
 
-/// Compression logarithmique appliquée aux magnitudes avant le flux spectral.
 const LOG_GAMMA: f32 = 10.0;
 
-/// Durée minimale (secondes) pour tenter un suivi de tempo.
 const MIN_DURATION: f64 = 2.0;
 
-/// Nombre minimal de beats pour considérer le suivi exploitable.
 const MIN_BEATS: usize = 4;
 
-/// Amplitude crête en dessous de laquelle l'audio est considéré silencieux.
 const SILENCE_PEAK: f32 = 1e-4;
 
-/// Bornes de tempo prises en compte par l'autocorrélation.
 const MIN_BPM: f64 = 60.0;
 const MAX_BPM: f64 = 300.0;
 
-/// Tempo de référence de la loi a priori (résolution de l'ambiguïté d'octave).
 const PRIOR_BPM: f64 = 120.0;
 
-/// Écart-type (en octaves) de la loi a priori sur le tempo.
 const PRIOR_STD_OCTAVES: f64 = 1.0;
 
-/// Rigidité de la pénalité de transition du suivi dynamique.
 const TIGHTNESS: f64 = 100.0;
 
-/// Niveaux d'octave testés autour de la période issue de l'autocorrélation.
 const OCTAVE_LEVELS: [f64; 5] = [1.0 / 3.0, 0.5, 1.0, 2.0, 3.0];
 
-/// Tempo privilégié lors du choix d'octave (BPM).
 const OCTAVE_PRIOR_BPM: f64 = 110.0;
 
-/// Largeur (en octaves) de la loi a priori du choix d'octave.
 const OCTAVE_PRIOR_STD_OCTAVES: f64 = 0.6;
 
-/// Décode un fichier audio en mono f32 au taux demandé.
 pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>> {
     if sample_rate == 0 {
         bail!("taux d'échantillonnage cible nul");
@@ -126,7 +91,6 @@ pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>> {
         }
         let decoded = match decoder.decode(&packet) {
             Ok(decoded) => decoded,
-            // Paquet corrompu : on saute, le reste du flux reste exploitable.
             Err(SymphoniaError::DecodeError(_)) => continue,
             Err(error) => {
                 return Err(error).with_context(|| format!("décodage de {}", path.display()))
@@ -165,7 +129,6 @@ pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>> {
     Ok(resample_linear(&mono, source_rate, sample_rate))
 }
 
-/// Rééchantillonnage linéaire, suffisant pour l'analyse rythmique.
 fn resample_linear(samples: &[f32], source: u32, target: u32) -> Vec<f32> {
     let step = source as f64 / target as f64;
     let length = ((samples.len() as f64) * target as f64 / source as f64).round() as usize;
@@ -183,21 +146,13 @@ fn resample_linear(samples: &[f32], source: u32, target: u32) -> Vec<f32> {
     out
 }
 
-/// Analyse rythmique d'un signal mono, calculée en un seul passage.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RhythmAnalysis {
-    /// Instants des beats détectés, en secondes.
     pub beats: Vec<f64>,
-    /// Tempo estimé, en BPM, déduit de l'intervalle moyen de la grille de beats.
     pub bpm: f64,
-    /// Nombre de temps par mesure estimé (2, 3 ou 4).
     pub meter: u8,
 }
 
-/// Enveloppe d'onsets, tempo, beats et mesure en un seul calcul.
-///
-/// Retourne None si l'audio dure moins de 2 s, s'il est silencieux ou si moins
-/// de 4 beats sont détectés (mêmes conditions que le moteur Python).
 pub fn analyse_rhythm(samples: &[f32], sample_rate: u32) -> Option<RhythmAnalysis> {
     let analysis = analyse(samples, sample_rate)?;
     let frames_per_second = sample_rate as f64 / HOP as f64;
@@ -206,8 +161,6 @@ pub fn analyse_rhythm(samples: &[f32], sample_rate: u32) -> Option<RhythmAnalysi
         .iter()
         .map(|frame| *frame as f64 / frames_per_second)
         .collect();
-    // Le tempo décrit la grille effectivement retournée, pas seulement la
-    // période de l'autocorrélation (les beats tombent sur des trames entières).
     let bpm = grid_bpm(&beats).unwrap_or(60.0 * frames_per_second / analysis.period);
     Some(RhythmAnalysis {
         beats,
@@ -216,23 +169,19 @@ pub fn analyse_rhythm(samples: &[f32], sample_rate: u32) -> Option<RhythmAnalysi
     })
 }
 
-/// Instants des beats détectés (secondes), voir `analyse_rhythm`.
 pub fn beat_times(samples: &[f32], sample_rate: u32) -> Option<Vec<f64>> {
     analyse_rhythm(samples, sample_rate).map(|analysis| analysis.beats)
 }
 
-/// Nombre de temps par mesure estimé (2, 3 ou 4), 4 par défaut.
 pub fn meter(samples: &[f32], sample_rate: u32) -> u8 {
     analyse_rhythm(samples, sample_rate).map_or(4, |analysis| analysis.meter)
 }
 
-/// Mesure estimée depuis l'enveloppe d'onsets et les trames de beats.
 fn estimate_meter(onset: &[f32], beats: &[usize]) -> u8 {
     if beats.len() < 8 {
         return 4;
     }
 
-    // Énergie beat-synchrone : moyenne de l'enveloppe d'onsets entre deux beats.
     let mut energies = Vec::with_capacity(beats.len() - 1);
     for pair in beats.windows(2) {
         let (start, end) = (pair[0], pair[1]);
@@ -254,8 +203,6 @@ fn estimate_meter(onset: &[f32], beats: &[usize]) -> u8 {
         return 4;
     }
 
-    // Concentration des accents : pour chaque mesure candidate, on retient la
-    // phase (temps fort) la plus énergétique, avec une préférence légère pour 4.
     let mut best_meter = 4_u8;
     let mut best_score = f64::NEG_INFINITY;
     for candidate in [2_u8, 3, 4] {
@@ -279,14 +226,12 @@ fn estimate_meter(onset: &[f32], beats: &[usize]) -> u8 {
     best_meter
 }
 
-/// Résultat intermédiaire partagé par les fonctions publiques.
 struct Analysis {
     onset: Vec<f32>,
     beats: Vec<usize>,
     period: f64,
 }
 
-/// Calcule l'enveloppe d'onsets et les beats, ou None si l'audio est inexploitable.
 fn analyse(samples: &[f32], sample_rate: u32) -> Option<Analysis> {
     if sample_rate == 0 || samples.len() < (sample_rate as f64 * MIN_DURATION) as usize {
         return None;
@@ -317,10 +262,6 @@ fn analyse(samples: &[f32], sample_rate: u32) -> Option<Analysis> {
     })
 }
 
-/// Enveloppe d'onsets : flux spectral positif du spectre en log.
-///
-/// STFT de 2048 échantillons avec un pas de 512, trames centrées (la trame `i`
-/// correspond à l'instant `i * HOP / sample_rate`).
 fn onset_strength(samples: &[f32]) -> Vec<f32> {
     let frame_count = 1 + samples.len() / HOP;
     let bins = FFT_SIZE / 2 + 1;
@@ -344,7 +285,6 @@ fn onset_strength(samples: &[f32]) -> Vec<f32> {
     for frame in 0..frame_count {
         engine.magnitude(samples, frame, &mut magnitude);
         let mut flux = 0.0_f32;
-        // Le bin 0 (continu) est ignoré : il ne porte pas d'information d'attaque.
         for bin in 1..bins {
             let value = (1.0 + gain * magnitude[bin]).ln();
             let delta = value - previous[bin];
@@ -355,8 +295,6 @@ fn onset_strength(samples: &[f32]) -> Vec<f32> {
         }
         onset.push(flux);
     }
-    // Normalisation du même ordre que le score local (max 1, kernel de somme 1)
-    // pour que les poids de transition du suivi dynamique restent comparables.
     let strongest = onset.iter().copied().fold(0.0_f32, f32::max);
     if strongest > 0.0 {
         for value in &mut onset {
@@ -366,7 +304,6 @@ fn onset_strength(samples: &[f32]) -> Vec<f32> {
     onset
 }
 
-/// STFT à fenêtre de Hann, magnitudes conservées.
 struct SpectralFlux {
     fft: std::sync::Arc<dyn Fft<f32>>,
     window: Vec<f32>,
@@ -410,8 +347,6 @@ impl SpectralFlux {
     }
 }
 
-/// Période de beat en trames, estimée par autocorrélation corrigée du biais et
-/// pondérée par une loi a priori log-normale centrée sur 120 BPM.
 fn estimate_period(onset: &[f32], sample_rate: u32) -> Option<f64> {
     let frames_per_second = sample_rate as f64 / HOP as f64;
     let lowest_lag = (frames_per_second * 60.0 / MAX_BPM).max(1.0);
@@ -447,7 +382,6 @@ fn estimate_period(onset: &[f32], sample_rate: u32) -> Option<f64> {
         }
     }
 
-    // Interpolation parabolique du pic pour une période non entière.
     let mut period = best_lag as f64;
     if best_lag > first && best_lag < last {
         let (left, center, right) = (scores[best_lag - 1], scores[best_lag], scores[best_lag + 1]);
@@ -464,9 +398,6 @@ fn estimate_period(onset: &[f32], sample_rate: u32) -> Option<f64> {
     }
 }
 
-/// Choisit le niveau d'octave rythmique (moitié, double, tiers, triple de la
-/// période estimée) qui capte le plus d'énergie d'onsets, pondéré par une loi a
-/// priori resserrée autour de 110 BPM pour éviter la montée à 240 BPM.
 fn choose_level(onset: &[f32], base: f64, frames_per_second: f64) -> Option<(Vec<usize>, f64)> {
     let shortest = frames_per_second * 60.0 / MAX_BPM;
     let longest = frames_per_second * 60.0 / MIN_BPM;
@@ -499,8 +430,6 @@ fn choose_level(onset: &[f32], base: f64, frames_per_second: f64) -> Option<(Vec
     best.map(|(_, beats, period)| (beats, period))
 }
 
-/// Énergie d'onsets moyenne capturée par les beats (maximum sur ±1 trame pour
-/// absorber l'arrondi des positions en trames entières).
 fn capture_score(onset: &[f32], beats: &[usize]) -> f64 {
     if beats.is_empty() {
         return 0.0;
@@ -516,8 +445,6 @@ fn capture_score(onset: &[f32], beats: &[usize]) -> f64 {
     total / beats.len() as f64
 }
 
-/// Lissage gaussien de l'enveloppe d'onsets (score local), d'amplitude comparable
-/// à celle de l'enveloppe : le noyau est normalisé pour sommer à 1.
 fn smooth(onset: &[f32], period: f64) -> Vec<f32> {
     let sigma = (period / 8.0).max(0.5);
     let radius = (period / 2.0).round().max(1.0) as isize;
@@ -545,7 +472,6 @@ fn smooth(onset: &[f32], period: f64) -> Vec<f32> {
     out
 }
 
-/// Suivi dynamique des beats (algorithme de librosa.beat.beat_track).
 fn track_beats(local: &[f32], period: f64) -> Vec<usize> {
     let length = local.len();
     if length == 0 || period <= 0.0 {
@@ -579,7 +505,6 @@ fn track_beats(local: &[f32], period: f64) -> Vec<usize> {
         backlink[index] = best_index;
     }
 
-    // Dernier beat : trame de score cumulé maximal (la plus précoce en cas d'égalité).
     let mut tail = 0;
     let mut best = f64::NEG_INFINITY;
     for (index, score) in cumscore.iter().enumerate() {
@@ -599,7 +524,6 @@ fn track_beats(local: &[f32], period: f64) -> Vec<usize> {
     beats
 }
 
-/// Retire les beats hors de la zone porteuse d'onsets (silences de début et fin).
 fn trim_beats(beats: Vec<usize>, local: &[f32]) -> Vec<usize> {
     let strongest = local.iter().copied().fold(0.0_f32, f32::max);
     if strongest <= 0.0 {
@@ -617,7 +541,6 @@ fn trim_beats(beats: Vec<usize>, local: &[f32]) -> Vec<usize> {
     }
 }
 
-/// Tempo moyen d'une grille de beats (BPM), None si elle est dégénérée.
 fn grid_bpm(beats: &[f64]) -> Option<f64> {
     if beats.len() < 2 {
         return None;
@@ -672,7 +595,6 @@ mod tests {
             .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
             .map(|(index, _)| index)
             .unwrap();
-        // La trame la plus forte est celle qui contient l'impulsion (trame 21).
         let expected = 11_025 / HOP;
         assert!(
             strongest.abs_diff(expected) <= 2,
@@ -680,18 +602,14 @@ mod tests {
         );
     }
 
-    /// Trames par seconde à 22050 Hz.
     fn frames_per_second() -> f64 {
         22_050.0 / HOP as f64
     }
 
-    /// Période de référence : 120 BPM à 22050 Hz (21,53 trames).
     fn reference_period() -> f64 {
         frames_per_second() * 60.0 / 120.0
     }
 
-    /// Enveloppe d'onsets synthétique : impulsions espacées de `spacing` trames,
-    /// d'amplitudes cycliques `heights`.
     fn spike_envelope(length: usize, spacing: f64, heights: &[f32]) -> Vec<f32> {
         let mut onset = vec![0.0_f32; length];
         let mut position = 0.0_f64;
@@ -704,7 +622,6 @@ mod tests {
         onset
     }
 
-    /// Le niveau choisi doit être celui de 21,53 trames (120 BPM).
     fn assert_chosen_level(base: f64, spacing: f64, heights: &[f32], label: &str) {
         let onset = spike_envelope(900, spacing, heights);
         let (beats, period) =
@@ -729,14 +646,12 @@ mod tests {
 
     #[test]
     fn octave_level_kept_at_unity() {
-        // Clics à 120 BPM : la période de l'autocorrélation est déjà bonne.
         let target = reference_period();
         assert_chosen_level(target, target, &[1.0], "niveau ×1");
     }
 
     #[test]
     fn octave_level_doubled_on_subdivision() {
-        // Clics à 240 BPM accentués toutes les deux impulsions : le tempo est 120.
         let target = reference_period();
         assert_chosen_level(
             target / 2.0,
@@ -744,13 +659,11 @@ mod tests {
             &[1.0, 0.4],
             "niveau ×2 accentué",
         );
-        // Sans accent, la loi a priori évite quand même de monter à 240 BPM.
         assert_chosen_level(target / 2.0, target / 2.0, &[1.0], "niveau ×2 uniforme");
     }
 
     #[test]
     fn octave_level_halved_when_base_is_slow() {
-        // Autocorrélation sur une période deux fois trop longue (60 BPM).
         let target = reference_period();
         assert_chosen_level(target * 2.0, target, &[1.0], "niveau ÷2");
     }

@@ -1,4 +1,3 @@
-//! Tests d'or du crate audio, sur les fixtures générées par le moteur Python.
 
 use std::path::PathBuf;
 
@@ -45,7 +44,6 @@ fn decode_resamples_to_requested_rate() {
         samples.len(),
         expected
     );
-    // Le rééchantillonnage conserve l'énergie du signal.
     let value = rms(&samples);
     assert!((0.2..0.5).contains(&value), "rms {value}");
 }
@@ -101,8 +99,6 @@ fn meter_click_three_is_three() {
 
 #[test]
 fn beats_click_subdiv_stay_at_120() {
-    // Clics toutes les 0,25 s, accents toutes les 0,5 s : le beat est à 120 BPM,
-    // pas à 240. C'est le cas qui faisait verrouiller le suivi sur la subdivision.
     let samples = load("click_subdiv.wav");
     let analysis = analyse_rhythm(&samples, RATE).expect("analyse rythmique");
     assert_eq!(analysis.meter, 4);
@@ -130,12 +126,10 @@ fn analyse_rhythm_matches_wrappers() {
         let samples = load(name);
         let analysis = analyse_rhythm(&samples, RATE).expect("analyse rythmique");
 
-        // Mêmes valeurs que les accès fins, sans recalcul.
         assert_eq!(Some(analysis.beats.clone()), beat_times(&samples, RATE));
         assert_eq!(analysis.meter, meter(&samples, RATE));
         assert_eq!(analysis.meter, expected_meter);
 
-        // Le tempo déduit de la grille est cohérent avec les intervalles.
         let intervals: Vec<f64> = analysis
             .beats
             .windows(2)
@@ -158,7 +152,6 @@ fn analyse_rhythm_matches_wrappers() {
 
 #[test]
 fn short_fixture_has_no_beats() {
-    // guitar_chord.wav dure 1,5 s : sous le seuil de 2 s du moteur Python.
     let samples = load("guitar_chord.wav");
     let duration = samples.len() as f64 / RATE as f64;
     assert!((duration - 1.5).abs() < 0.01, "durée {duration}");
@@ -172,7 +165,6 @@ fn too_short_audio_has_no_beats() {
     let samples = load("click_120.wav");
     let short = &samples[..(RATE as usize) / 2];
     assert!(beat_times(short, RATE).is_none());
-    // La mesure retombe sur 4 par défaut.
     assert_eq!(meter(short, RATE), 4);
 }
 

@@ -1,6 +1,3 @@
-//! Tests de l'optimiseur de doigté : parité sur les cordes à vide, refus des
-//! positions hautes inutiles, stabilité de la main, aucune note perdue et
-//! harmoniques préservées.
 
 use std::path::Path;
 
@@ -20,7 +17,6 @@ fn note(cell: i64, pitch: i32, string: usize, fret: i32) -> TabNote {
     }
 }
 
-/// Position de main approchée d'une attaque : moyenne des frettes jouées.
 fn mean_fret(notes: &[&TabNote]) -> f64 {
     if notes.is_empty() {
         return 0.0;
@@ -29,7 +25,6 @@ fn mean_fret(notes: &[&TabNote]) -> f64 {
     total as f64 / notes.len() as f64
 }
 
-/// Somme des déplacements de main entre attaques successives.
 fn hand_travel(notes: &[TabNote]) -> f64 {
     let mut by_cell: std::collections::BTreeMap<i64, Vec<&TabNote>> = Default::default();
     for note in notes {
@@ -63,8 +58,6 @@ fn open_string_fixture_is_unchanged() {
 #[test]
 fn chord_playable_at_position_two_does_not_jump_to_twelve() {
     let tuning = STANDARD_TUNING;
-    // Fa dièse majeur (F#3, A#3, C#4, F#4) : lisible en position 2 (frettes 2
-    // à 4) comme en position 11 à 14 sur les cordes graves.
     let pitches = [(54, 0_usize, 14), (58, 1, 13), (61, 2, 11), (66, 3, 11)];
     let notes: Vec<TabNote> = pitches
         .iter()
@@ -90,7 +83,6 @@ fn chord_playable_at_position_two_does_not_jump_to_twelve() {
 #[test]
 fn wide_leap_phrase_minimises_hand_movement() {
     let tuning = STANDARD_TUNING;
-    // Doigté glouton : tout sur la corde de mi aigu, d'où un saut de 7 à 2.
     let notes = vec![
         note(0, 71, 5, 7),
         note(4, 73, 5, 9),
@@ -120,7 +112,6 @@ fn wide_leap_phrase_minimises_hand_movement() {
 #[test]
 fn no_note_is_lost() {
     let tuning = STANDARD_TUNING;
-    // 90 dépasse la tessiture (64 + 19) : la note doit survivre telle quelle.
     let notes = vec![
         note(0, 90, 5, 26),
         note(0, 52, 2, 2),
@@ -152,7 +143,6 @@ fn no_note_is_lost() {
 #[test]
 fn harmonic_keeps_its_fret_and_flag() {
     let tuning = STANDARD_TUNING;
-    // Harmonique naturelle de sol à la douzième (55 + 12) sur la corde de sol.
     let mut harmonic = note(0, 67, 3, 12);
     harmonic.harmonic = true;
     let notes = vec![harmonic, note(0, 59, 4, 0)];
@@ -175,10 +165,6 @@ fn empty_input_returns_empty() {
 
 #[test]
 fn hand_covers_its_position_upwards_only() {
-    // Fa5 n'a que les frettes 13 et 18 ; avec une main qui couvrirait aussi vers
-    // le bas, le fa3 resterait en case 7 et l'attaque tiendrait dans un écart de
-    // six cases. Avec une main qui ne couvre que vers le haut, il doit monter en
-    // douzième pour tenir sous la même main.
     let tuning = STANDARD_TUNING;
     let options = FingeringOptions::default();
     let notes = vec![note(0, 52, 1, 7), note(0, 77, 5, 13)];
@@ -198,7 +184,6 @@ fn hand_covers_its_position_upwards_only() {
 
 #[test]
 fn non_standard_tuning_stays_consistent() {
-    // Accordage de Koyunbaba : Ré La Ré La Ré Fa.
     let tuning: Tuning = [38, 45, 50, 57, 62, 65];
     let notes = vec![note(0, 62, 4, 0), note(4, 69, 4, 7), note(8, 65, 5, 0)];
     let optimized = optimize(&notes, &tuning, &FingeringOptions::default());

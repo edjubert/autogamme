@@ -3,16 +3,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-/// Formats Guitar Pro que le visualiseur sait afficher (alphaTab lit GP3/4/5,
-/// GPX et GP7). Les identifiants sont déclarés dans `Info.plist` en
-/// `UTImportedTypeDeclarations` pour que le sélecteur de fichiers les filtre.
 enum GuitarProFormat {
     static let extensions = ["gp3", "gp4", "gp5", "gpx", "gp7"]
 
     static func identifier(_ ext: String) -> String { "com.autogamme.guitar-pro.\(ext)" }
 
-    /// Types proposés au sélecteur, avec `public.data` en repli quand
-    /// LaunchServices ne connaît pas les identifiants déclarés.
     static var importables: [UTType] {
         extensions.compactMap { UTType(importedAs: identifier($0), conformingTo: .data) } + [.data]
     }
@@ -22,16 +17,12 @@ enum GuitarProFormat {
     }
 }
 
-/// Fichier ouvert par le visualiseur. Le contenu est lu une fois à l'ouverture :
-/// plus aucune dépendance au droit d'accès du sélecteur de fichiers ensuite.
 struct GuitarProFile: Identifiable {
     let id = UUID()
     let url: URL
     let data: Data
 }
 
-/// État de l'ouverture d'un fichier Guitar Pro, partagé entre le menu Fichier,
-/// la bibliothèque et la feuille de visualisation.
 @MainActor
 final class GuitarProOpener: ObservableObject {
     @Published var isImporting = false
@@ -55,21 +46,14 @@ final class GuitarProOpener: ObservableObject {
     }
 }
 
-/// Actifs alphaTab embarqués dans le bundle (`Resources/alphaTab`).
 enum AlphaTabAssets {
     static let root: URL? = Bundle.module.url(forResource: "alphaTab", withExtension: nil)
 
-    /// Page servie par le handler de schéma : alphaTab y charge son Worker, sa
-    /// police et sa soundfont depuis la même origine.
     static var page: URL? {
         URL(string: "\(AlphaTabSchemeHandler.scheme)://\(AlphaTabSchemeHandler.host)/index.html")
     }
 }
 
-/// Sert la page, les actifs alphaTab et la partition via `autogamme://`.
-///
-/// Un chargement en `file://` casse le Worker d'alphaTab (origine opaque) et le
-/// chargement de la police : d'où ce schéma dédié, entièrement local.
 final class AlphaTabSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "autogamme"
     static let host = "alphatab"
@@ -120,9 +104,6 @@ final class AlphaTabSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private func finish(_ task: WKURLSchemeTask, mime: String, body: Data, status: Int) {
         let url = task.request.url ?? URL(string: "\(Self.scheme)://\(Self.host)/")!
-        // Réponse HTTP plutôt que brute : le type MIME doit rester nu
-        // (« text/html », pas « text/html; charset ») et alphaTab lit le code
-        // de statut de son XHR.
         var entetes = ["Content-Length": String(body.count), "Cache-Control": "no-store"]
         if !mime.isEmpty { entetes["Content-Type"] = mime }
         let reponse = HTTPURLResponse(
@@ -143,7 +124,6 @@ final class AlphaTabSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let assetsRoot else { return nil }
         let chemin = url.path.isEmpty || url.path == "/" ? "index.html" : String(url.path.dropFirst())
         let fichier = assetsRoot.appendingPathComponent(chemin).standardizedFileURL
-        // Refuse toute remontée hors du dossier d'actifs.
         guard fichier.path.hasPrefix(assetsRoot.standardizedFileURL.path),
               let contenu = try? Data(contentsOf: fichier)
         else { return nil }
@@ -163,7 +143,6 @@ final class AlphaTabSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
-/// État exposé par la page alphaTab : titre, pistes, lecture, erreurs.
 @MainActor
 final class GuitarProSession: ObservableObject {
     @Published var title = ""
@@ -175,11 +154,9 @@ final class GuitarProSession: ObservableObject {
     @Published var isRendering = true
     @Published var error: String?
 
-    /// Rang de la piste affichée : alphaTab rend et joue la piste choisie.
     @Published var trackIndex = 0
 }
 
-/// Commandes envoyées à la page alphaTab depuis les contrôles SwiftUI.
 @MainActor
 final class AlphaTabBridge: ObservableObject {
     weak var coordinator: AlphaTabWebView.Coordinator?
@@ -187,7 +164,6 @@ final class AlphaTabBridge: ObservableObject {
     func lecturePause() { coordinator?.togglePlayback() }
 }
 
-/// WKWebView de la page alphaTab, avec le pont de messages vers la session.
 struct AlphaTabWebView: NSViewRepresentable {
     let file: GuitarProFile
     let session: GuitarProSession
@@ -300,7 +276,6 @@ struct AlphaTabWebView: NSViewRepresentable {
     }
 }
 
-/// Feuille de visualisation : titre, pistes, lecture/pause, fermeture.
 struct GuitarProViewerSheet: View {
     let file: GuitarProFile
     @Environment(\.dismiss) private var dismiss
@@ -327,8 +302,6 @@ struct GuitarProViewerSheet: View {
         .frame(minWidth: 880, minHeight: 620)
         .background(Color.black.opacity(0.85))
         .task {
-            // Filet : un fichier qu'alphaTab n'arrive pas à lire ne produit ni
-            // rendu ni erreur explicite, la feuille resterait sur « Rendu… ».
             try? await Task.sleep(for: .seconds(20))
             if session.isRendering, session.error == nil {
                 session.error = "Le fichier n'a pas pu être lu : aucun rendu après 20 secondes."
@@ -402,7 +375,6 @@ struct GuitarProViewerSheet: View {
     }
 }
 
-/// Message affiché quand alphaTab ne sait pas lire le fichier.
 private struct MessageIllisible: View {
     let message: String
     let nom: String

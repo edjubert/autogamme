@@ -1,11 +1,3 @@
-//! Comparaison avant/après sur deux extraits réels committés.
-//!
-//! Les fixtures `tests/fixtures/*.json` contiennent le doigté glouton (frette la
-//! plus basse) d'un extrait de Koyunbaba (accordage Ré La Ré La Ré Fa) et d'un
-//! extrait de Porro (accordage standard), sous la forme `[case, corde, frette]`.
-//! Le test verrouille le réglage par défaut : déplacement de main en baisse d'au
-//! moins 15 %, aucune note au-delà de la douzième case en plus, frette médiane
-//! sous 5, sans perdre de note ni croiser deux notes sur une corde.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +7,6 @@ use autogamme_model::{TabNote, Tuning};
 const KOYUNBABA: &str = include_str!("fixtures/koyunbaba.json");
 const PORRO: &str = include_str!("fixtures/porro.json");
 
-/// Baisse relative minimale du déplacement de main exigée.
 const MIN_TRAVEL_GAIN: f64 = 0.15;
 
 fn fixture(raw: &str) -> (Vec<TabNote>, Tuning) {
@@ -60,7 +51,6 @@ fn by_cell(notes: &[TabNote]) -> BTreeMap<i64, Vec<TabNote>> {
     map
 }
 
-/// Position de lecture d'une attaque : plus basse frette frettée.
 fn position(group: &[TabNote]) -> Option<i32> {
     group
         .iter()
@@ -69,7 +59,6 @@ fn position(group: &[TabNote]) -> Option<i32> {
         .min()
 }
 
-/// Somme des déplacements de main entre attaques successives.
 fn hand_travel(notes: &[TabNote]) -> f64 {
     let mut travel = 0.0;
     let mut previous: Option<i32> = None;
@@ -94,10 +83,6 @@ fn high_frets(notes: &[TabNote]) -> usize {
     notes.iter().filter(|note| note.fret > 12).count()
 }
 
-/// Écart entre la plus basse et la plus haute frette frettée d'une attaque.
-///
-/// Les cordes à vide n'y entrent pas (elles ne demandent pas la main) ni les
-/// notes au-delà de `max_fret` (aucune lecture possible dans la limite).
 fn fret_spread(group: &[TabNote], options: &FingeringOptions) -> Option<i32> {
     let frets: Vec<i32> = group
         .iter()
@@ -172,8 +157,6 @@ fn reference_excerpts_stay_playable() {
                 total,
                 "{label} case {cell} : corde en double"
             );
-            // L'attaque n'était déjà pas jouable d'une main dans la lecture
-            // gloutonne : rien à verrouiller, la note isolée est conservée.
             if fret_spread(&group, &options).unwrap_or(0) > options.max_span {
                 continue;
             }

@@ -1,11 +1,9 @@
-//! Chapitres YouTube : lecture des métadonnées yt-dlp et sélection d'un chapitre.
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::process::Command;
 
-/// Métadonnées renvoyées par `yt-dlp --skip-download --dump-json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Metadata {
     #[serde(default)]
@@ -26,20 +24,17 @@ pub struct RawChapter {
     pub end_time: Option<f64>,
 }
 
-/// Chapitre normalisé, index 1-based, bornes en secondes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Chapter {
     pub index: usize,
     pub title: String,
     pub start: f64,
     pub end: f64,
-    /// Chemin absolu du JPEG du chapitre, seulement avec `--thumbnails`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<String>,
 }
 
 impl Metadata {
-    /// Chapitres normalisés, dans l'ordre de la vidéo. Vide si la vidéo n'en a pas.
     pub fn chapters(&self) -> Vec<Chapter> {
         let raw = self.chapters.clone().unwrap_or_default();
         let mut chapters = Vec::with_capacity(raw.len());
@@ -81,7 +76,6 @@ impl Metadata {
     }
 }
 
-/// Sélectionne un chapitre par numéro, en refusant les valeurs hors bornes.
 pub fn select(chapters: &[Chapter], index: usize) -> Result<Chapter> {
     if chapters.is_empty() {
         bail!("cette vidéo n'a aucun chapitre");
@@ -99,18 +93,15 @@ pub fn select(chapters: &[Chapter], index: usize) -> Result<Chapter> {
 }
 
 impl Chapter {
-    /// Forme JSON publiée sur stdout par `--chapters` et dans le manifeste.
     pub fn to_json(&self) -> Value {
         serde_json::to_value(self).unwrap_or(Value::Null)
     }
 }
 
-/// Tableau JSON compact des chapitres, tel qu'imprimé par `--chapters`.
 pub fn to_json_array(chapters: &[Chapter]) -> Result<String> {
     Ok(serde_json::to_string(chapters)?)
 }
 
-/// Lit les métadonnées de la vidéo avec `yt-dlp --skip-download --dump-json`.
 pub fn fetch_metadata(url: &str) -> Result<Metadata> {
     let output = Command::new("yt-dlp")
         .args(["--skip-download", "--dump-json", url])
@@ -120,7 +111,6 @@ pub fn fetch_metadata(url: &str) -> Result<Metadata> {
         bail!("yt-dlp a échoué ({})", output.status);
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    // Une URL de playlist produit une ligne JSON par entrée : on garde la première.
     let line = text
         .lines()
         .find(|line| !line.trim().is_empty())
@@ -129,7 +119,6 @@ pub fn fetch_metadata(url: &str) -> Result<Metadata> {
     Ok(metadata)
 }
 
-/// Récupère les chapitres d'une URL.
 pub fn fetch_chapters(url: &str) -> Result<Vec<Chapter>> {
     Ok(fetch_metadata(url)?.chapters())
 }
@@ -278,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "réseau : interroge yt-dlp sur YouTube"]
+    #[ignore = "network: queries yt-dlp on YouTube"]
     fn fetches_chapters_from_a_real_video() {
         let chapters = fetch_chapters("https://www.youtube.com/watch?v=jNQXAC9IVRw")
             .expect("yt-dlp doit répondre");

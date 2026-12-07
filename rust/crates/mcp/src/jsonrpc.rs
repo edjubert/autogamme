@@ -1,4 +1,3 @@
-//! Encodage et décodage JSON-RPC 2.0 pour MCP.
 
 use std::fmt;
 
@@ -10,7 +9,6 @@ pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
 pub const INTERNAL_ERROR: i64 = -32603;
 
-/// Erreur JSON-RPC prête à être sérialisée.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RpcError {
     pub code: i64,
@@ -44,10 +42,8 @@ impl fmt::Display for RpcError {
     }
 }
 
-/// Requête acceptée par le serveur.
 #[derive(Debug, Clone)]
 pub struct Request {
-    /// `None` pour une notification : aucune réponse ne doit être écrite.
     pub id: Option<Value>,
     pub method: String,
     pub params: Option<Value>,
@@ -59,14 +55,12 @@ impl Request {
     }
 }
 
-/// Message entrant refusé, avec l'identifiant à renvoyer s'il était présent.
 #[derive(Debug, Clone)]
 pub struct Failure {
     pub id: Option<Value>,
     pub error: RpcError,
 }
 
-/// Décode une ligne JSON-RPC.
 pub fn decode(line: &str) -> Result<Request, Failure> {
     let raw = line.trim();
     if raw.is_empty() {
@@ -117,7 +111,6 @@ pub fn decode(line: &str) -> Result<Request, Failure> {
     })
 }
 
-/// Réponse de succès.
 pub fn response(id: Option<Value>, result: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
@@ -126,7 +119,6 @@ pub fn response(id: Option<Value>, result: Value) -> Value {
     })
 }
 
-/// Réponse d'erreur.
 pub fn error_response(id: Option<Value>, error: &RpcError) -> Value {
     json!({
         "jsonrpc": "2.0",
@@ -138,7 +130,6 @@ pub fn error_response(id: Option<Value>, error: &RpcError) -> Value {
     })
 }
 
-/// Sérialise une réponse sur une seule ligne, comme attendu en stdio.
 pub fn to_line(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|error| {
         format!(

@@ -2,7 +2,6 @@ import AutogammeCore
 import XCTest
 @testable import AutogammeiOS
 
-/// Décodage de `tablature.json` et repli quand il manque.
 final class TabDocumentLoaderTests: XCTestCase {
     private var directory: URL!
 
@@ -40,14 +39,12 @@ final class TabDocumentLoaderTests: XCTestCase {
         XCTAssertEqual(document.notes.map(\.fret), [0, 7, 12])
         XCTAssertEqual(document.notes.map(\.string), [0, 1, 5])
         XCTAssertEqual(document.notes[1].harmonic, true)
-        // Le champ absent vaut faux, comme côté moteur.
         XCTAssertEqual(document.notes[2].harmonic ?? false, false)
     }
 
     func testRejectsInvalidDocuments() {
         XCTAssertNil(TabDocumentLoader.decode(Data("{ pas du json".utf8)))
         XCTAssertNil(TabDocumentLoader.decode(Data("{}".utf8)))
-        // Un accordage vide ne donne aucune corde à dessiner.
         let emptyTuning = #"{ "tuning": [], "notes": [] }"#
         XCTAssertNil(TabDocumentLoader.decode(Data(emptyTuning.utf8)))
     }
@@ -60,7 +57,7 @@ final class TabDocumentLoaderTests: XCTestCase {
         XCTAssertNil(TabDocumentLoader.load(from: directory.appendingPathComponent("absent.json")))
     }
 
-    // MARK: - Repli
+    // MARK: - Fallback
 
     func testScoreWithoutTabJsonFallsBackToPDF() throws {
         let score = try makeScore(

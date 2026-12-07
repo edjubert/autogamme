@@ -1,8 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Écran 2 : réception d'un morceau depuis l'app macOS, par QR code, par
-/// adresse locale ou par archive `.autogamme`.
 struct ImportView: View {
     @EnvironmentObject private var imports: ImportService
     @EnvironmentObject private var bundleImports: BundleImportService
@@ -100,8 +98,6 @@ struct ImportView: View {
                 handlePickedFile(result)
             }
         }
-        // Deux `fileImporter` sur la même vue se marcheraient dessus : celui des
-        // partitions est posé sur la navigation, celui des archives à l'intérieur.
         .fileImporter(
             isPresented: $isPickingGuitarPro,
             allowedContentTypes: GuitarProFormat.importables,

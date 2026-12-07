@@ -1,98 +1,95 @@
 # autogamme-mcp
 
-Serveur MCP local en Rust pour piloter le moteur autogamme depuis un client
-IA (Claude Desktop, Cursor, Zed, un agent maison). JSON-RPC 2.0 sur stdio, une
-requête JSON par ligne, rien d'autre sur stdout (les diagnostics vont sur
-stderr).
+Local Rust MCP server that drives the Autogamme engine from an AI client
+(Claude Desktop, Cursor, Zed, or a custom agent). JSON-RPC 2.0 over stdio, one
+JSON request per line, nothing else on stdout (diagnostics go to stderr).
 
-Deux familles d'outils :
+Two tool families:
 
-- ceux qui délèguent au CLI `autogamme` : chapitres, génération,
-  rerender, rendu depuis `tablature.json`
-- ceux qui lisent et écrivent `tablature.json` directement : lecture filtrée,
-  édition des notes, statistiques, revue des passages suspects, exports
+- tools that delegate to the `autogamme` CLI: chapters, generation, rerender,
+  rendering from `tablature.json`
+- tools that read and write `tablature.json` directly: filtered reads, note
+  edits, statistics, review of suspicious passages, exports
 
-## Compilation
+## Build
 
 ```bash
 cd rust
 cargo build --release -p autogamme-mcp
-# binaire : rust/target/release/autogamme-mcp
+# binary: rust/target/release/autogamme-mcp
 ```
 
-## Configuration client MCP
+## MCP client configuration
 
-Configuration type (`mcpServers`) :
+Typical configuration (`mcpServers`):
 
 ```json
 {
   "mcpServers": {
     "autogamme": {
-      "command": "/Users/moi/autogamme/rust/target/release/autogamme-mcp",
+      "command": "/Users/me/autogamme/rust/target/release/autogamme-mcp",
       "env": {
-        "AUTOGAMME_WORKSPACE": "/Users/moi/Musique/autogamme",
-        "AUTOGAMME_CLI": "/Users/moi/autogamme/rust/target/release/autogamme"
+        "AUTOGAMME_WORKSPACE": "/Users/me/Music/autogamme",
+        "AUTOGAMME_CLI": "/Users/me/autogamme/rust/target/release/autogamme"
       }
     }
   }
 }
 ```
 
-| Variable | Rôle | Défaut |
+| Variable | Role | Default |
 | --- | --- | --- |
-| `AUTOGAMME_WORKSPACE` | racine autorisée pour toutes les lectures et écritures | dossier courant du serveur |
-| `AUTOGAMME_CLI` | chemin du binaire `autogamme` | `../../target/release/autogamme` relatif au crate, sinon `autogamme` dans le `PATH` |
+| `AUTOGAMME_WORKSPACE` | Root allowed for all reads and writes | Server working directory |
+| `AUTOGAMME_CLI` | Path to the `autogamme` binary | `../../target/release/autogamme` relative to the crate, otherwise `autogamme` in `PATH` |
 
-Les chemins passés aux outils sont relatifs à `AUTOGAMME_WORKSPACE` (ou
-absolus, mais alors ils doivent rester sous cette racine). Ils sont
-canonicalisés puis vérifiés : `..`, les liens symboliques et les chemins hors
-racine sont refusés. Aucune commande shell n'est exécutée, le CLI est lancé
-directement avec une liste d'arguments.
+Paths passed to tools are relative to `AUTOGAMME_WORKSPACE`, or absolute as
+long as they stay under that root. They are canonicalized and checked: `..`,
+symbolic links, and paths outside the root are rejected. No shell command is
+executed, the CLI is launched directly with an argument list.
 
-## Outils
+## Tools
 
-| Outil | Effet |
+| Tool | Effect |
 | --- | --- |
-| `chapters_list(url)` | `autogamme --chapters` et renvoie le tableau JSON des chapitres |
-| `generate(source, out, tuning?, chapter?, fingering?)` | génération complète, renvoie le résumé du manifeste (titre, `noteCount`, `bpm`, chemins) |
-| `rerender(dir, tuning?, fingering?, observations?)` | relance `--rerender`, renvoie le résumé du manifeste |
-| `render_tab(dir)` | relance `--render-tab` après édition de `tablature.json` |
-| `tablature_read(dir, cell_start?, cell_end?, string?, fret?)` | notes du document, filtrées |
-| `tablature_set_note(dir, cell, string, fret, harmonic?)` | ajoute ou remplace une note (case >= 0, corde 0-5, frette 0-24) |
-| `tablature_remove_note(dir, cell, string)` | supprime une note |
-| `tablature_move_note(dir, from_cell, from_string, to_cell, to_string)` | déplace une note, refus si la destination est occupée |
-| `tablature_stats(dir)` | nombre de notes, médiane et maximum de frette, notes > 12, déplacement de main, densité pour 10 s |
-| `review(dir)` | densité anormale vs tempo, écarts de main > 5 cases, notes hors tessiture, harmoniques candidates |
-| `export(dir, format?)` | chemins des exports présents (MusicXML, MusicXML tablature, PDF, SVG, MIDI, tablature) |
+| `chapters_list(url)` | Runs `autogamme --chapters` and returns the JSON chapter array |
+| `generate(source, out, tuning?, chapter?, fingering?)` | Full generation, returns the manifest summary (title, `noteCount`, `bpm`, paths) |
+| `rerender(dir, tuning?, fingering?, observations?)` | Runs `--rerender`, returns the manifest summary |
+| `render_tab(dir)` | Runs `--render-tab` after editing `tablature.json` |
+| `tablature_read(dir, cell_start?, cell_end?, string?, fret?)` | Notes from the document, filtered |
+| `tablature_set_note(dir, cell, string, fret, harmonic?)` | Adds or replaces a note (cell >= 0, string 0-5, fret 0-24) |
+| `tablature_remove_note(dir, cell, string)` | Removes a note |
+| `tablature_move_note(dir, from_cell, from_string, to_cell, to_string)` | Moves a note, refused when the destination is occupied |
+| `tablature_stats(dir)` | Note count, median and maximum fret, notes above 12, hand movement, density per 10 s |
+| `review(dir)` | Abnormal density against tempo, hand shifts above 5 frets, out-of-range notes, candidate harmonics |
+| `export(dir, format?)` | Paths of available exports (MusicXML, tablature MusicXML, PDF, SVG, MIDI, tablature) |
 
-Tous les résultats sont un unique bloc `content[0].text` contenant du JSON
-indenté. Une erreur d'outil (chemin refusé, note absente, CLI en échec, JSON
-invalide) revient en `isError: true` avec le message. Les erreurs JSON-RPC sont
-réservées au protocole : `-32700` JSON illisible, `-32600` requête invalide,
-`-32601` méthode inconnue, `-32602` params ou outil inconnus.
+Every result is a single `content[0].text` block containing indented JSON. A
+tool error (rejected path, missing note, CLI failure, invalid JSON) returns
+`isError: true` with the message. JSON-RPC errors are reserved for the
+protocol: `-32700` unreadable JSON, `-32600` invalid request, `-32601` unknown
+method, `-32602` unknown params or tool.
 
-Lecture des chiffres de `review` :
+Reading the `review` numbers:
 
-- densité : plus de 6 notes sur une case, ou plus de 12 notes par seconde
-  locale (seuil déduit du tempo autour de la case)
-- main : écart de position (frette la plus basse de chaque case) supérieur à
-  5 cases
-- tessiture : frette hors 0-24, hauteur MIDI hors plage jouable
-- harmonique : frette 5, 7, 12 ou 19 encore marquée non harmonique
+- density: more than 6 notes in one cell, or more than 12 notes per local
+  second (threshold derived from the tempo around the cell)
+- hand: position gap (lowest fret of each cell) above 5 frets
+- range: fret outside 0-24, MIDI pitch outside the playable range
+- harmonic: fret 5, 7, 12, or 19 still marked as non-harmonic
 
-## Exemple de session
+## Session example
 
-Entrée (une ligne par requête) :
+Input (one line per request):
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"exemple","version":"0"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"example","version":"0"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tablature_stats","arguments":{"dir":"."}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tablature_set_note","arguments":{"dir":".","cell":2,"string":3,"fret":7}}}
 ```
 
-Réponses (contenu des `content[0].text` abrégé) :
+Responses (`content[0].text` shortened):
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"autogamme-mcp","version":"0.1.0"},"instructions":"…"}}
@@ -101,7 +98,7 @@ Réponses (contenu des `content[0].text` abrégé) :
 {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\n  \"action\": \"added\",\n  \"note\": {\n    \"cell\": 2,\n    \"string\": 3,\n    \"fret\": 7,\n    \"harmonic\": false\n  },\n  \"noteCount\": 7\n}"}],"isError":false}}
 ```
 
-Enchaînement typique pour affiner une tablature :
+Typical sequence to refine a tablature:
 
 ```
 chapters_list -> generate(chapter=N) -> review -> tablature_read(cell_start, cell_end)
@@ -116,37 +113,37 @@ cd rust
 cargo test -p autogamme-mcp
 ```
 
-`tests/harness.rs` lance le binaire, dialogue en JSON-RPC sur stdin/stdout et
-vérifie :
+`tests/harness.rs` launches the binary, speaks JSON-RPC over stdin/stdout, and
+checks:
 
-- `initialize`, `tools/list` (11 outils et leurs schémas) et l'absence de
-  réponse aux notifications
-- `tablature_read` / `tablature_stats` / `review` sur une copie de
+- `initialize`, `tools/list` (11 tools and their schemas), and no response to
+  notifications
+- `tablature_read`, `tablature_stats`, and `review` on a copy of
   `rust/fixtures/expected_tablature.json`
-- `tablature_set_note` (ajout puis remplacement), `tablature_move_note`,
-  `tablature_remove_note`, avec relecture du fichier sur disque
-- refus des traversals (`../`, `/etc`, `sous-dossier/../../..`) et des bornes
-  hors contrat (frette 30, corde 6, case négative)
-- erreurs JSON-RPC propres (`-32700`, `-32600`, `-32601`, `-32602`) et remontée
-  d'un CLI introuvable
-- `export` avec et sans filtre de format
+- `tablature_set_note` (add then replace), `tablature_move_note`,
+  `tablature_remove_note`, with the file read back from disk
+- rejection of traversals (`../`, `/etc`, `subdir/../../..`) and out-of-contract
+  bounds (fret 30, string 6, negative cell)
+- clean JSON-RPC errors (`-32700`, `-32600`, `-32601`, `-32602`) and a missing
+  CLI reported as a tool error
+- `export` with and without a format filter
 
-Les tests unitaires couvrent en plus le bac à sable de chemins, la résolution
-du CLI, la validation du document et les schémas d'outils.
+Unit tests also cover the path sandbox, CLI resolution, document validation,
+and tool schemas.
 
-## Limites
+## Limits
 
-- Pas de délai d'expiration sur le CLI : une génération longue bloque la
-  requête en cours, le client doit gérer son propre timeout.
-- `generate` hérite des dépendances du CLI : `yt-dlp`, `ffmpeg`, et le modèle
-  ONNX pour la transcription.
-- Écriture de `tablature.json` non atomique (pas de fichier temporaire) et pas
-  de verrou : deux éditions concurrentes peuvent se perdre.
-- `--detect-harmonics` n'est pas porté par le CLI Rust, la détection
-  d'harmoniques se limite aux suggestions de `review`.
-- `review` reste heuristique : les seuils (6 notes par case, 12 notes/s, 5
-  cases de main) sont des constantes du crate, pas une analyse musicale.
-- `chapter` n'a de sens qu'avec une URL YouTube, et une source locale doit
-  rester dans l'espace de travail.
-- Pas de `resources`, `prompts` ni de notification de progression : les listes
-  correspondantes sont vides et les appels sont synchrones.
+- No timeout on the CLI: a long generation blocks the current request, the
+  client must handle its own timeout.
+- `generate` inherits the CLI dependencies: `yt-dlp`, `ffmpeg`, and the ONNX
+  model for transcription.
+- `tablature.json` writes are not atomic (no temporary file) and not locked, so
+  two concurrent edits can be lost.
+- The Rust CLI does not implement `--detect-harmonics`, harmonic detection is
+  limited to the suggestions from `review`.
+- `review` stays heuristic: the thresholds (6 notes per cell, 12 notes/s, 5
+  frets of hand movement) are crate constants, not a musical analysis.
+- `chapter` only makes sense with a YouTube URL, and a local source must stay
+  inside the workspace.
+- No `resources`, `prompts`, or progress notifications: the corresponding lists
+  are empty and calls are synchronous.

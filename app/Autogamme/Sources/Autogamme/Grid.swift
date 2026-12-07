@@ -1,7 +1,5 @@
 import Foundation
 
-/// Conversion temps -> case de tablature, alignée sur la carte de beats du
-/// manifeste (tempo local) ou sur la durée de case moyenne en repli.
 enum TabGrid {
     static let cellsPerBeat = 4
 

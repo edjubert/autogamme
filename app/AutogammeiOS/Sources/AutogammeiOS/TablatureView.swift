@@ -1,19 +1,15 @@
 import AutogammeCore
 import SwiftUI
 
-/// Nom de corde affiché en marge, dérivé de l'accordage.
 enum TabStringLabel {
     static func label(tuning: [Int], string: Int) -> String {
         guard tuning.indices.contains(string) else { return "?" }
         let name = NoteName.name(from: tuning[string])
         let pitch = String(name.prefix { !$0.isNumber && $0 != "-" })
-        // Convention des tablatures ASCII : le mi aigu s'écrit en minuscule.
         return string == tuning.count - 1 && pitch == "E" ? "e" : pitch
     }
 }
 
-/// Tablature lue en défilement vertical, découpée en systèmes qui suivent la
-/// largeur disponible (voir `TabLayout`).
 struct TablatureView: View {
     let document: TabDocument
 
@@ -53,13 +49,11 @@ struct TablatureView: View {
     private var lastCell: Int { document.notes.map(\.cell).max() ?? 0 }
 }
 
-/// Un système dessiné au Canvas : cordes, barres de mesure, marge et notes.
 struct TabSystemView: View {
     let layout: TabSystemLayout
     let tuning: [Int]
     let notes: [TabDocumentNote]
 
-    /// Fond du papier : il masque le trait derrière les chiffres.
     static let paper = Color(uiColor: .systemBackground)
 
     var body: some View {
@@ -78,7 +72,7 @@ struct TabSystemView: View {
             + "\(layout.firstCell + layout.cellCount), \(occupied) cases occupées"
     }
 
-    // MARK: - Dessin
+    // MARK: - Drawing
 
     private func draw(in context: inout GraphicsContext) {
         let rows = max(layout.stringCount, 1)
@@ -152,8 +146,6 @@ struct TabSystemView: View {
         (note.harmonic ?? false) ? "◇\(note.fret)" : "\(note.fret)"
     }
 
-    /// Chiffre ou libellé posé sur un trait : un fond opaque interrompt le trait.
-    /// La police rétrécit si le texte dépasse la case.
     private func drawGlyph(
         _ text: String,
         at point: CGPoint,

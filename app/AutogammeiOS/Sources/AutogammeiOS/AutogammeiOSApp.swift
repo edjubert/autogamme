@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Objets partagés par les vues et par le délégué d'application, qui doit
-/// pouvoir remettre une archive ouverte à l'import sans passer par SwiftUI.
 @MainActor
 final class AppServices {
     static let shared: AppServices = {
@@ -10,9 +8,6 @@ final class AppServices {
         return AppServices()
     }()
 
-    /// Les tests d'interface repartent d'un état propre : sans cela, les
-    /// morceaux et accordages laissés par un run précédent faussent les
-    /// sélections (plusieurs « Essai UI », accordages en double).
     private static func resetForUITestsIfNeeded() {
         guard ProcessInfo.processInfo.arguments.contains("-UITestReset") else { return }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -28,8 +23,6 @@ final class AppServices {
 
     private init() {}
 
-    /// Aiguillage d'une URL entrante : partition Guitar Pro (`.gp3` à `.gp7`)
-    /// ou archive `.autogamme`.
     func open(_ url: URL) {
         if GuitarProFormat.supports(url) {
             guitarPro.open(url)
@@ -38,8 +31,6 @@ final class AppServices {
         }
     }
 
-    /// Ouvre la partition GP5 de référence au lancement. Réservé au test
-    /// d'interface : le sélecteur de documents ne peut pas y choisir un fichier.
     func openFixtureIfRequested() {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-autogamme-fixture-gp5"),
@@ -54,8 +45,6 @@ final class AppServices {
     }
 }
 
-/// Ouverture d'une archive `.autogamme` ou d'une partition Guitar Pro depuis
-/// AirDrop, Mail ou Fichiers.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
@@ -114,8 +103,6 @@ struct RootView: View {
                     Label("Accordeur", systemImage: "tuningfork")
                 }
         }
-        // Une archive peut arriver avant l'affichage des vues : la
-        // bibliothèque se relit à chaque import terminé.
         .onChange(of: imports.phase) { _, phase in
             if case .finished = phase {
                 library.reload()
@@ -126,8 +113,6 @@ struct RootView: View {
                 library.reload()
             }
         }
-        // Le visualiseur s'ouvre en plein écran : sur iPhone une feuille
-        // laisserait trop peu de hauteur à la tablature.
         .fullScreenCover(item: $guitarPro.file) { file in
             GuitarProViewerSheet(file: file)
         }

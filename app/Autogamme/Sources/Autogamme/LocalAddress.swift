@@ -1,9 +1,6 @@
 import Foundation
 
-/// Adresse IPv4 du Mac sur le réseau local, celle que l'iPhone doit joindre.
 enum LocalAddress {
-    /// Première adresse IPv4 d'une interface active, hors boucle locale.
-    /// Les interfaces `en*` (Wi-Fi, Ethernet) sont préférées aux autres.
     static func ipv4() -> String? {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return nil }

@@ -1,17 +1,9 @@
-// Pont entre la WKWebView et l'app macOS.
-//
-// La page est servie par le WKURLSchemeHandler de l'app (schéma autogamme://) :
-// alphaTab y charge son Worker, sa police et sa soundfont comme sur une origine
-// HTTP. La partition en cours est servie par la même origine, sous « score ».
-// Rendu en lecture seule : aucune édition, aucun enregistrement.
 (() => {
   const base = new URL('.', document.baseURI);
   const vue = document.getElementById('viewport');
   const attente = document.getElementById('attente');
   let api = null;
 
-  // Surface d'inspection pour le contrôle hors écran (voir le rapport de la
-  // branche) : état du chargement, notes relues, rendu, lecteur.
   const etat = { chargement: 'Démarrage', notes: [], mesures: 0, pistes: [], rendu: false, lecteur: false, erreur: '' };
   window.__etat = etat;
 
@@ -23,8 +15,6 @@
     }
   }
 
-  // alphaTab signale un format inconnu en anglais : la feuille affiche un
-  // message en français, les autres erreurs passent telles quelles.
   function messageLisible(erreur) {
     const texte = erreur?.message ? erreur.message : String(erreur);
     if (/no compatible importer/i.test(texte)) {
@@ -42,15 +32,12 @@
   function reglerApi() {
     return new alphaTab.AlphaTabApi(vue, {
       core: {
-        // La police de gravure est servie par l'app : aucune requête réseau.
         fontDirectory: new URL('font/', base).href,
-        // Chemin absolu du moteur, utilisé par alphaTab pour amorcer son Worker.
         scriptFile: new URL('alphaTab.min.js', base).href,
         logLevel: alphaTab.LogLevel.Warning,
       },
       display: {
         layoutMode: alphaTab.LayoutMode.Page,
-        // Portées + tablature superposées.
         staveProfile: alphaTab.StaveProfile.ScoreTab,
       },
       player: {
@@ -63,8 +50,6 @@
     });
   }
 
-  // Notes de la piste affichée, en cases absolues (double croche = 240 ticks),
-  // corde numérotée depuis la plus grave. Sert au contrôle automatisé.
   function extraireNotes(score, piste) {
     const notes = [];
     const pisteLue = score.tracks[piste];
@@ -89,11 +74,6 @@
     return notes;
   }
 
-  // alphaTab 1.9 importe les modèles d'en-tête et de pied de page d'un GP5 en
-  // minuscules (« %title% ») alors que sa substitution attend « %TITLE% » :
-  // sans cette remise en forme, ni le titre ni le reste des métadonnées du
-  // fichier ne s'affichent. On ne touche qu'aux jetons, le texte du fichier
-  // reste intact.
   function majusculesModeles(score) {
     score.style?.headerAndFooter?.forEach((style) => {
       if (!style?.template) return;
@@ -158,7 +138,6 @@
     requete.send();
   }
 
-  // API appelée depuis Swift par evaluateJavaScript.
   window.autogamme = {
     lecturePause: () => api?.playPause(),
     stop: () => api?.stop(),
@@ -167,7 +146,6 @@
       if (!api?.score || !api.score.tracks[index]) return;
       pisteCourante = index;
       etat.notes = extraireNotes(api.score, index);
-      // renderTracks restreint l'affichage et la lecture à la piste choisie.
       api.renderTracks([api.score.tracks[index]]);
     },
   };

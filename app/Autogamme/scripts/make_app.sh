@@ -1,9 +1,4 @@
 #!/bin/bash
-# Fabrique un vrai bundle Autogamme.app à partir du package SwiftPM.
-# Sans bundle, macOS ne considère pas l'app comme active : la fenêtre s'affiche
-# mais les frappes clavier (et le collage) ne lui parviennent pas.
-#
-# Usage : ./scripts/make_app.sh [debug|release]  (release par défaut)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,8 +16,6 @@ cp ".build/$CONFIG/Autogamme" "$APP/Contents/MacOS/Autogamme"
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
-# Ressources du paquet (page alphaTab, police, soundfont) : Bundle.module les
-# cherche dans Contents/Resources du bundle de l'app.
 for bundle in .build/"$CONFIG"/*.bundle; do
     [ -e "$bundle" ] || continue
     cp -R "$bundle" "$APP/Contents/Resources/"

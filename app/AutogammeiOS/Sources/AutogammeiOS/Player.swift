@@ -1,14 +1,12 @@
 import AVFoundation
 import Foundation
 
-/// Source sonore de la lecture : piste d'origine ou rendu MIDI.
 enum PlaybackSource: String, CaseIterable, Identifiable {
     case audio = "Audio original"
     case midi = "MIDI (bip)"
     var id: String { rawValue }
 }
 
-/// Lecteur d'un morceau : audio d'origine (AVAudioPlayer) ou MIDI (AVMIDIPlayer).
 @MainActor
 final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var isPlaying = false
@@ -73,7 +71,6 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
         errorMessage = nil
     }
 
-    /// Change de source sonore et repart du début.
     func setSource(_ newSource: PlaybackSource) {
         guard newSource != source else { return }
         let wasPlaying = isPlaying
@@ -153,7 +150,6 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
             audioPlayer?.pause()
             if let audioPlayer { currentTime = audioPlayer.currentTime }
         case .midi:
-            // AVMIDIPlayer n'a pas de pause : on stoppe en gardant la position.
             if let midiPlayer {
                 currentTime = midiPlayer.currentPosition
                 midiPlayer.stop()

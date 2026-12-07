@@ -1,10 +1,8 @@
 import XCTest
 @testable import Autogamme
 
-/// Archive `.autogamme` du partage natif : nom de fichier, dossier temporaire
-/// et appel du CLI.
 final class ShareBundleTests: XCTestCase {
-    // MARK: - Nom de fichier
+    // MARK: - File name
 
     func testFileNameKeepsAPlainTitle() {
         XCTAssertEqual(ShareBundle.fileName(for: "Koyunbaba"), "Koyunbaba.autogamme")
@@ -36,7 +34,7 @@ final class ShareBundleTests: XCTestCase {
         XCTAssertFalse(name.hasPrefix("-"))
     }
 
-    // MARK: - Dossier temporaire
+    // MARK: - Temporary folder
 
     func testTemporaryFileIsUniqueAndCleanedUp() throws {
         let root = try makeTemporaryRoot()
@@ -54,7 +52,7 @@ final class ShareBundleTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.deletingLastPathComponent().path))
     }
 
-    // MARK: - Appel du CLI
+    // MARK: - CLI call
 
     func testArchiveIsCreatedByTheEngine() async throws {
         let root = try makeTemporaryRoot()
@@ -84,7 +82,6 @@ final class ShareBundleTests: XCTestCase {
         XCTAssertEqual(archive.lastPathComponent, "Koyunbaba.autogamme")
         XCTAssertEqual(try String(contentsOf: archive, encoding: .utf8), "PK-archive")
 
-        // Les arguments partent dans l'ordre attendu par le CLI.
         let arguments = try String(contentsOf: engine.log, encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
@@ -131,7 +128,7 @@ final class ShareBundleTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
     }
 
-    // MARK: - Outils
+    // MARK: - Helpers
 
     private func makeTemporaryRoot() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -165,7 +162,6 @@ final class ShareBundleTests: XCTestCase {
         return directory
     }
 
-    /// Faux CLI : journalise ses arguments puis exécute `body`.
     private func makeFakeEngine(body: String) throws -> (url: URL, log: URL) {
         let folder = try makeTemporaryRoot()
         let log = folder.appendingPathComponent("args.txt")

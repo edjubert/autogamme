@@ -3,17 +3,12 @@ import Foundation
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-/// Type de fichier de l'archive d'une génération, produit par
-/// `autogamme --bundle` et déclaré dans Info.plist.
 enum ScoreBundleArchive {
     static let typeIdentifier = "com.autogamme.bundle"
     static let fileExtension = "autogamme"
-    /// Ancienne extension, encore acceptée pour les archives déjà partagées.
     static let legacyFileExtension = "autosheet"
     static let manifestName = "manifest.json"
 
-    /// Type déclaré par l'app, avec repli dynamique si le système ne l'a pas
-    /// encore enregistré.
     static var contentType: UTType {
         UTType(filenameExtension: fileExtension)
             ?? UTType(exportedAs: typeIdentifier, conformingTo: .data)
@@ -49,9 +44,6 @@ enum BundleImportError: LocalizedError, Equatable {
     }
 }
 
-/// Installe une archive `.autogamme` dans `Documents/Autogamme/<id>` : entrées
-/// validées une par une, décompression dans un dossier de transit, puis
-/// déplacement atomique. Un échec ne laisse rien derrière lui.
 struct BundleImporter: Sendable {
     let root: URL
 
@@ -115,8 +107,6 @@ struct BundleImporter: Sendable {
         )
     }
 
-    /// Une entrée valide reste à la racine de l'archive : pas de séparateur,
-    /// pas de remontée, pas de fichier caché.
     static func isSafeEntryName(_ name: String) -> Bool {
         !name.isEmpty
             && name != "." && name != ".."

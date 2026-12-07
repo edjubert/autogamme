@@ -1,8 +1,3 @@
-//! Contrainte souple de position de main par fenêtres observées sur la vidéo.
-//!
-//! Les fenêtres disent où la main gauche se trouve sur le manche, en frettes
-//! décimales, avec une confiance et une dispersion. Elles ne disent rien des
-//! cordes : elles ne pèsent que sur la position retenue par le Viterbi.
 
 use autogamme_fingering::{
     optimize, optimize_with_observations, solve, FingeringOptions, HandObservation,
@@ -12,7 +7,6 @@ use serde_json::Value;
 
 const PORRO_VIDEO: &str = include_str!("fixtures/porro-video.json");
 
-/// Une case par double croche de 0,25 s dans les tests synthétiques.
 fn grid() -> Grid {
     Grid::uniform(0.25)
 }
@@ -39,7 +33,6 @@ fn observation(start: f64, end: f64, fret: f64, confidence: f64) -> HandObservat
     }
 }
 
-/// Phrase lue naturellement en position 2 : ré3 et la3 sur les cordes de ré et sol.
 fn phrase_at_two() -> Vec<TabNote> {
     vec![
         note(0, 52, 2, 2),
@@ -79,7 +72,6 @@ fn observation_moves_the_hand_to_the_video_position() {
         "sans observation, la phrase se lit en position 2 : {natural:?}"
     );
 
-    // Même phrase, mais la vidéo tient la main en frette 7 sur toute la durée.
     let forced = FingeringOptions {
         observation_weight: 4.0,
         ..FingeringOptions::default()
@@ -109,8 +101,6 @@ fn confident_window_outweighs_a_weak_one() {
         ..FingeringOptions::default()
     };
 
-    // Deux fenêtres qui se chevauchent et se contredisent : la position doit
-    // suivre la plus confiante des deux.
     let strong_seven = [
         observation(0.0, 0.8, 7.0, 0.9),
         observation(0.0, 0.8, 2.0, 0.1),
@@ -229,8 +219,6 @@ fn porro_video() -> PorroVideo {
     }
 }
 
-/// Attaques couvertes par une fenêtre, et part de celles dont la position
-/// retenue est à moins de deux frettes de l'observation.
 fn agreement(
     result: &autogamme_fingering::Fingering,
     grid: &Grid,

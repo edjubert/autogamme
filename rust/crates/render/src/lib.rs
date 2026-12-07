@@ -1,18 +1,5 @@
-//! Rendu du MIDI de lecture et du PDF de tablature.
-//!
-//! - write_playback_midi : note = hauteur de corde à vide + frette, début à
-//!   grid.time_for_cell(cell), fin = max(fin d'origine, 60 % de la case),
-//!   programme 24 (guitare nylon), vélocité 80, tempo initial = tempo médian.
-//! - tab_to_pdf : A4 portrait, marges 40 pt, libellé de corde à gauche (16 pt),
-//!   2 mesures par système selon beats_per_bar (4 cases par temps), barres de
-//!   mesure épaisses et temps fins, repère "tempo N" au-dessus de chaque système
-//!   (gras si écart > 12 % avec le système précédent), systèmes sans note
-//!   sautés, titre + numéro de page.
-//!
-//! Deux écarts assumés avec le rendu reportlab : les harmoniques sont marquées
-//! par un losange vectoriel et non par le glyphe ◇ (absent de l'encodage WinAnsi
-//! des polices standard), et le titre est raccourci au lieu d'être découpé par un
-//! chemin de clipping.
+//! Tablature PDF and playback MIDI rendering.
+
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -29,24 +16,14 @@ use printpdf::{
     Point, Polygon, Rect,
 };
 
-/// Programme General MIDI de la guitare classique (nylon).
 pub const GUITAR_PROGRAM: u8 = 24;
 
-/// Vélocité des notes du MIDI de lecture.
 pub const VELOCITY: u8 = 80;
 
-/// Durée minimale d'une note, en fraction de la case (miroir de playback.py).
 const MIN_CELL_FRACTION: f64 = 0.6;
 
-/// Résolution du MIDI produit, en ticks par noire.
 const TICKS_PER_BEAT: u16 = 480;
 
-/// Écrit le MIDI de lecture correspondant aux notes de tablature.
-///
-/// Une seule piste, au format 0. `read_midi` du modèle repart d'un tempo de
-/// 120 BPM au début de chaque piste, donc un tempo placé dans une piste séparée
-/// (ce que fait pretty_midi, en format 1) serait perdu à la relecture. Le format
-/// 0 est aussi celui que lit AVMIDIPlayer côté application macOS.
 pub fn write_playback_midi(
     notes: &[TabNote],
     grid: &Grid,
@@ -54,7 +31,6 @@ pub fn write_playback_midi(
     out: &Path,
 ) -> Result<()> {
     let bpm = grid.tempo_bpm(None);
-    // Un tempo nul ou non fini (grille dégénérée) rendrait le MIDI illisible.
     let bpm = if bpm.is_finite() && bpm > 0.0 {
         bpm
     } else {
@@ -63,9 +39,6 @@ pub fn write_playback_midi(
     let ticks_per_second = TICKS_PER_BEAT as f64 * bpm / 60.0;
     let tempo_us = (60_000_000.0 / bpm).round().clamp(1.0, u32::MAX as f64) as u32;
 
-    // Notes jouées, avec raccourcissement des chevauchements de même hauteur :
-    // un synthé ignore un note on tant que la note précédente de même hauteur
-    // n'est pas relâchée, ce qui faisait disparaître des notes rapides.
     let mut played: Vec<(u8, f64, f64)> = Vec::with_capacity(notes.len());
     for note in notes {
         let Some(open) = tuning.get(note.string) else {
@@ -92,7 +65,6 @@ pub fn write_playback_midi(
         }
     }
 
-    // (tick, ordre, hauteur) : à tick égal les note off passent avant les note on.
     let mut events: Vec<(u64, u8, u8)> = Vec::with_capacity(played.len() * 2);
     for (pitch, start, end) in played {
         let start_tick = (start * ticks_per_second).round().max(0.0) as u64;
@@ -169,7 +141,6 @@ pub fn write_playback_midi(
     Ok(())
 }
 
-/// Événement de piste avec son delta en ticks depuis le précédent.
 fn track_event(delta: u32, kind: TrackEventKind) -> TrackEvent {
     TrackEvent {
         delta: u28::new(delta),
@@ -177,37 +148,28 @@ fn track_event(delta: u32, kind: TrackEventKind) -> TrackEvent {
     }
 }
 
-/// Dimensions A4 portrait, en points.
 const PAGE_W: f64 = 595.28;
 const PAGE_H: f64 = 841.89;
 
-/// Marge de page, en points.
 const MARGIN: f64 = 40.0;
 
-/// Largeur réservée aux noms de cordes, à gauche des six lignes.
 const LABEL_W: f64 = 16.0;
 
-/// Écart entre deux lignes de cordes, en points.
 const LINE_GAP: f64 = 14.0;
 
-/// Nombre de mesures empilées dans un système.
 const BARS_PER_SYSTEM: i64 = 2;
 
-/// Corps du texte du titre, réduit au-delà de `TITLE_SHRINK_CHARS` caractères.
 const TITLE_SIZE: f64 = 11.0;
 const TITLE_SMALL_SIZE: f64 = 8.0;
 const TITLE_SHRINK_CHARS: usize = 80;
 const TITLE_MAX_CHARS: usize = 120;
 
-/// Corps des numéros de frette, et décalage de leur ligne de base sous la corde.
 const FRET_SIZE: f64 = 7.0;
 const FRET_BASELINE: f64 = 2.5;
 
-/// Losange des harmoniques : largeur (et hauteur) du tracé, et écart au chiffre.
 const DIAMOND_W: f64 = 3.0;
 const DIAMOND_GAP: f64 = 1.0;
 
-/// Écrit le PDF de tablature.
 pub fn tab_to_pdf(
     notes: &[TabNote],
     grid: &Grid,
@@ -216,7 +178,6 @@ pub fn tab_to_pdf(
     title: &str,
     out: &Path,
 ) -> Result<()> {
-    // Miroir de tab_pdf.py : la mesure demandée est bornée à 2..7 temps.
     let beats_per_bar = beats_per_bar.clamp(2, 7) as i64;
     let cells_per_bar = CELLS_PER_BEAT * beats_per_bar;
     let cells_per_system = cells_per_bar * BARS_PER_SYSTEM;
@@ -232,7 +193,6 @@ pub fn tab_to_pdf(
         by_cell.entry(note.cell).or_default().push(note);
     }
 
-    // Les systèmes sans aucune note (silences, applaudissements) sont sautés.
     let mut systems: Vec<i64> = (0..total_systems)
         .filter(|system| {
             let first = system * cells_per_system;
@@ -281,7 +241,6 @@ pub fn tab_to_pdf(
             break;
         }
 
-        // Repère de tempo local du système, en gras aux changements de section.
         let bpm = grid.tempo_bpm(Some(system * cells_per_system));
         let changed = match previous_bpm {
             None => true,
@@ -297,13 +256,11 @@ pub fn tab_to_pdf(
         );
         previous_bpm = Some(bpm);
 
-        // Les 6 lignes, de la corde aiguë (haut) à la corde grave (bas).
         for row in 0..6 {
             let y = y_top - row as f64 * LINE_GAP;
             painter.line(MARGIN + LABEL_W, y, PAGE_W - MARGIN, y, 0.7, 0.2);
             painter.text(&names[5 - row], 8.0, MARGIN, y - 3.0, false, 0.0);
         }
-        // Barres verticales : temps fins, mesures épaisses.
         for beat in 0..=cells_per_system / CELLS_PER_BEAT {
             let cell = beat * CELLS_PER_BEAT;
             let x = MARGIN + LABEL_W + cell as f64 * cell_w;
@@ -312,7 +269,6 @@ pub fn tab_to_pdf(
             let thickness = if is_bar || beat == 0 { 1.1 } else { 0.4 };
             painter.line(x, y_top, x, y_top - LINE_GAP * 5.0, thickness, gray);
         }
-        // Numéros de frette centrés dans leur case.
         let first_cell = system * cells_per_system;
         let last_cell = ((system + 1) * cells_per_system).min(max_cell + 1);
         for cell in first_cell..last_cell {
@@ -330,7 +286,6 @@ pub fn tab_to_pdf(
                 painter.fill_rect(center - 6.0, y + 4.0, center + 6.0, y - 4.0, 1.0);
                 let digits = note.fret.to_string();
                 if note.harmonic {
-                    // Losange vectoriel puis numéro, l'ensemble centré dans la case.
                     let digits_w = text_width(&digits, FRET_SIZE);
                     let left = center - (DIAMOND_W + DIAMOND_GAP + digits_w) / 2.0;
                     painter.fill_diamond(left + DIAMOND_W / 2.0, y, DIAMOND_W, 0.0);
@@ -360,21 +315,14 @@ pub fn tab_to_pdf(
     Ok(())
 }
 
-/// Convertisseur points -> millimètres, unité attendue par printpdf.
 fn mm(pt: f64) -> Mm {
     Mm((pt * 0.352_777_8) as f32)
 }
 
-/// Gris d'une couleur de trait ou de remplissage (0 = noir, 1 = blanc).
 fn gray(level: f64) -> Color {
     Color::Greyscale(Greyscale::new(level as f32, None))
 }
 
-/// Texte et corps du titre à dessiner.
-///
-/// Au-delà de 80 caractères la police passe de 11 à 8 pt, et au-delà de 120 le
-/// titre est tronqué avec « … ». Ça remplace le chemin de clipping de reportlab :
-/// le titre ne doit pas déborder sur le numéro de page.
 fn title_layout(title: &str) -> (String, f64) {
     let count = title.chars().count();
     if count <= TITLE_SHRINK_CHARS {
@@ -388,11 +336,6 @@ fn title_layout(title: &str) -> (String, f64) {
     (shown, TITLE_SMALL_SIZE)
 }
 
-/// Largeur approchée d'un texte en Helvetica, en points.
-///
-/// Les chiffres et les lettres courantes font 556 unités pour 1000 dans l'AFM
-/// Helvetica, l'espace 278. Suffisant pour centrer les numéros de frette et
-/// aligner le numéro de page, les seuls textes mesurés.
 fn text_width(text: &str, size: f64) -> f64 {
     text.chars()
         .map(|c| if c == ' ' { 0.278 } else { 0.556 })
@@ -400,7 +343,6 @@ fn text_width(text: &str, size: f64) -> f64 {
         * size
 }
 
-/// Petit habillage de la couche PDF courante : polices, texte, traits.
 struct Painter<'a> {
     layer: PdfLayerReference,
     regular: &'a IndirectFontRef,
@@ -408,14 +350,12 @@ struct Painter<'a> {
 }
 
 impl Painter<'_> {
-    /// Texte aligné à gauche sur `x`, à la ligne de base `y`, en points.
     fn text(&self, text: &str, size: f64, x: f64, y: f64, bold: bool, level: f64) {
         self.layer.set_fill_color(gray(level));
         let font = if bold { self.bold } else { self.regular };
         self.layer.use_text(text, size as f32, mm(x), mm(y), font);
     }
 
-    /// Texte centré horizontalement sur `x`.
     fn text_centered(&self, text: &str, size: f64, x: f64, y: f64, level: f64) {
         self.text(
             text,
@@ -427,12 +367,10 @@ impl Painter<'_> {
         );
     }
 
-    /// Texte aligné à droite sur `x`.
     fn text_right(&self, text: &str, size: f64, x: f64, y: f64, level: f64) {
         self.text(text, size, x - text_width(text, size), y, false, level);
     }
 
-    /// Trait d'épaisseur et de gris donnés, entre deux points.
     fn line(&self, x1: f64, y1: f64, x2: f64, y2: f64, thickness: f64, level: f64) {
         self.layer.set_outline_color(gray(level));
         self.layer.set_outline_thickness(thickness as f32);
@@ -442,7 +380,6 @@ impl Painter<'_> {
         ]));
     }
 
-    /// Rectangle plein (deux coins opposés donnés dans n'importe quel ordre).
     fn fill_rect(&self, x1: f64, y1: f64, x2: f64, y2: f64, level: f64) {
         self.layer.set_fill_color(gray(level));
         self.layer.add_rect(Rect::new(
@@ -453,7 +390,6 @@ impl Painter<'_> {
         ));
     }
 
-    /// Losange plein centré sur `(cx, cy)`, de `width` de large et de haut.
     fn fill_diamond(&self, cx: f64, cy: f64, width: f64, level: f64) {
         let half = width / 2.0;
         let ring = vec![

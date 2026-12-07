@@ -3,7 +3,6 @@ import Foundation
 public struct Tuning: Identifiable, Codable, Hashable {
     public var id: String
     public var name: String
-    /// Hauteurs MIDI des 6 cordes, de la plus grave à la plus aiguë.
     public var stringPitches: [Int]
 
     public init(id: String, name: String, stringPitches: [Int]) {
@@ -43,17 +42,13 @@ public enum NoteName {
 public struct ManifestFiles: Codable, Equatable {
     public var audio: String
     public var midi: String
-    /// MIDI de lecture fidèle à la partition écrite (cordes/frettes + accordage).
     public var playback: String?
     public var musicxml: String
     public var tab: String
     public var svg: String?
     public var tabPdf: String?
-    /// Document de tablature éditable (tablature.json).
     public var tabJson: String?
-    /// Partition MusicXML de la tablature (clé TAB, cordes/frettes).
     public var tabMusicxml: String?
-    /// Rendu SVG de la tablature.
     public var tabSvg: String?
 
     public init(
@@ -86,7 +81,6 @@ public struct ManifestFiles: Codable, Equatable {
     }
 }
 
-/// Manifeste écrit par le CLI Python dans chaque dossier de génération.
 public struct Manifest: Codable, Equatable {
     public var source: String
     public var title: String
@@ -95,9 +89,7 @@ public struct Manifest: Codable, Equatable {
     public var cellMs: Double
     public var noteCount: Int
     public var bpm: Double?
-    /// Carte de tempo locale (instants des beats, en secondes).
     public var beats: [Double]?
-    /// Hauteurs MIDI des 6 cordes utilisées pour la génération (grave -> aigu).
     public var tuning: [Int]?
 
     public init(
@@ -125,7 +117,6 @@ public struct Manifest: Codable, Equatable {
 
 public struct Generation: Identifiable, Codable {
     public var id: UUID
-    /// Nom du dossier dans Application Support/autogamme/generations/.
     public var dirName: String
     public var manifest: Manifest
     public var tuningId: String

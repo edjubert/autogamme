@@ -3,9 +3,6 @@ import CoreGraphics
 import XCTest
 @testable import Autogamme
 
-/// Géométrie du manche, conversion (corde, frette) -> point et fenêtre de notes
-/// affichée autour de la case courante. La vue ne fait que dessiner ces valeurs,
-/// elles sont donc vérifiées ici.
 final class NeckLayoutTests: XCTestCase {
     private func layout(fretCount: Int = 19, available: CGSize = .zero) -> NeckLayout {
         NeckLayout(stringCount: 6, fretCount: fretCount, available: available)
@@ -15,14 +12,13 @@ final class NeckLayoutTests: XCTestCase {
         TabDocumentNote(cell: cell, string: string, fret: fret)
     }
 
-    // MARK: - Largeurs
+    // MARK: - Widths
 
     func testFretWidthFallsBackToTheMinimumWithoutAvailableWidth() {
         XCTAssertEqual(layout().fretWidth, NeckLayout.minimumFretWidth)
     }
 
     func testFretWidthExpandsToFillAWideWindow() {
-        // (900 - 54) / 19 = 44,5 : la case garde une largeur entière.
         XCTAssertEqual(layout(available: CGSize(width: 900, height: 300)).fretWidth, 44)
     }
 
@@ -31,7 +27,6 @@ final class NeckLayoutTests: XCTestCase {
     }
 
     func testFretWidthStaysUsableOnANarrowWindow() {
-        // Vingt-quatre frettes dans 500 pt ne tiennent pas : le manche défile.
         let narrow = layout(fretCount: 24, available: CGSize(width: 500, height: 300))
         XCTAssertEqual(narrow.fretWidth, NeckLayout.minimumFretWidth)
         XCTAssertGreaterThan(narrow.width, 500)
@@ -43,7 +38,7 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertEqual(layout(available: CGSize(width: 900, height: 160)).rowGap, 25)
     }
 
-    // MARK: - Frettes et cordes
+    // MARK: - Frets and strings
 
     func testFretLinesStartAtTheNutAndKeepTheCellWidth() {
         let layout = layout()
@@ -62,7 +57,6 @@ final class NeckLayoutTests: XCTestCase {
         let layout = layout()
         XCTAssertEqual(layout.fretCellCenter(0), layout.nutX - layout.openNoteOffset)
         XCTAssertLessThan(layout.fretCellCenter(0), layout.nutX)
-        // La pastille ne mord pas sur le libellé d'accordage.
         XCTAssertGreaterThan(layout.fretCellCenter(0) - layout.noteDiameter / 2, layout.labelX)
     }
 
@@ -80,7 +74,7 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertGreaterThan(widths[0], widths[5])
     }
 
-    // MARK: - Conversion d'une note
+    // MARK: - Note conversion
 
     func testNotePointCombinesItsFretAndItsString() {
         let layout = layout()
@@ -102,7 +96,6 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertEqual(layout.notePoint(fret: 25, string: 9), layout.notePoint(fret: 19, string: 5))
     }
 
-    // MARK: - Nombre de frettes et repères
 
     func testFretCountDefaultsToNineteen() {
         XCTAssertEqual(NeckLayout.fretCount(forMaximumFret: 0), 19)
@@ -143,7 +136,6 @@ final class NeckLayoutTests: XCTestCase {
     func testSingleMarkerSitsBetweenTheMiddleStrings() {
         let layout = layout()
         XCTAssertEqual(layout.markerY(at: 5), [layout.gapY(between: 2, and: 3)])
-        // Entre les cordes 2 et 3 d'un manche à six cordes : le milieu du manche.
         XCTAssertEqual(layout.markerY(at: 5)[0], NeckLayout.topInset + 2.5 * layout.rowGap)
     }
 
@@ -155,7 +147,6 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertEqual(ys[0] + ys[1], layout.stringY(0) + layout.stringY(5))
     }
 
-    // MARK: - Fenêtre courante
 
     func testWholeSongKeepsEveryNote() {
         let notes = [note(0, 0, 3), note(10, 1, 5), note(30, 2, 7)]
@@ -165,7 +156,6 @@ final class NeckLayoutTests: XCTestCase {
     func testCurrentPositionKeepsOnlyTheWindowAroundTheCursor() {
         let notes = [note(0, 0, 3), note(10, 1, 5), note(30, 2, 7)]
         let visible = NeckWindow.notes(notes, mode: .currentPosition, cursorCell: 12)
-        // Fenêtre 0...24 : la case 30 sort, la case 10 reste.
         XCTAssertEqual(visible, [note(0, 0, 3), note(10, 1, 5)])
     }
 
@@ -192,7 +182,7 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertNil(NeckWindow.focusFret(notes, cursorCell: nil))
     }
 
-    // MARK: - Pastilles
+    // MARK: - Dots
 
     func testDotsCollapseTheSamePositionPlayedManyTimes() {
         let notes = [note(0, 0, 3), note(40, 0, 3), note(80, 0, 3)]
@@ -223,7 +213,6 @@ final class NeckLayoutTests: XCTestCase {
         XCTAssertEqual(dots, NeckDots(past: [], active: []))
     }
 
-    // MARK: - Défilement
 
     func testNeckThatFitsDoesNotScroll() {
         let layout = layout()

@@ -1,7 +1,5 @@
 import Foundation
 
-/// Réception d'une archive `.autogamme` ouverte par l'app : AirDrop, Mail,
-/// Fichiers (`onOpenURL` et `application(_:open:)`) ou sélecteur de documents.
 @MainActor
 final class BundleImportService: ObservableObject {
     enum Phase: Equatable {
@@ -15,8 +13,6 @@ final class BundleImportService: ObservableObject {
 
     private let importer: BundleImporter
     private var task: Task<Void, Never>?
-    /// Les deux chemins système livrent la même URL : on garde de quoi
-    /// reconnaître le doublon.
     private var lastSubmission: (url: URL, date: Date)?
 
     init(importer: BundleImporter = BundleImporter()) {
@@ -48,8 +44,6 @@ final class BundleImportService: ObservableObject {
     }
 
     private func run(_ url: URL) async {
-        // Un fichier reçu d'une autre app arrive avec une autorisation
-        // temporaire : sans elle, la lecture échoue.
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }

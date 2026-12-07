@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Copie les actifs alphaTab embarqués par le visualiseur Guitar Pro.
-#
-# Source : paquet npm @coderline/alphatab, version épinglée ci-dessous. Seuls le
-# moteur minifié, la police de gravure (Bravura, formats woff2/woff/otf) et la
-# soundfont de lecture sont copiés, avec leurs licences respectives. La page
-# HTML/JS (index.html, viewer.js) vit à côté et n'est pas régénérée ici.
 set -euo pipefail
 
 VERSION="1.9.0"

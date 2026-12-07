@@ -52,7 +52,6 @@ final class ImportServiceTests: XCTestCase {
         )
         XCTAssertEqual(stored.title, "Koyunbaba op. 19")
 
-        // Le jeton accompagne chaque requête, manifeste puis fichiers.
         let requests = server.recordedRequests
         XCTAssertEqual(requests.count, 5)
         XCTAssertTrue(requests.allSatisfy { $0.token == TestFixtures.token })
@@ -120,7 +119,6 @@ final class ImportServiceTests: XCTestCase {
             return XCTFail("phase inattendue : \(phase)")
         }
         XCTAssertTrue(message.contains("introuvable"), message)
-        // Aucun dossier final ni dossier de transit ne subsiste.
         let leftovers = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         XCTAssertEqual(leftovers.count, 0)
     }

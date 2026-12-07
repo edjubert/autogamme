@@ -1,8 +1,6 @@
 import Foundation
 import UIKit
 
-/// Données servies par le serveur de test de l'interface : manifeste, PDF,
-/// MIDI et WAV valides, sans dépendre d'un dossier de génération réel.
 enum UITestData {
     static let title = "Essai UI"
     static let token = "3F2504E0-4F89-11D3-9A0C-0305E82C3301"
@@ -52,8 +50,6 @@ enum UITestData {
         case invalidManifest
     }
 
-    /// Sert un dossier de génération réel (lu par le même manifeste que le CLI),
-    /// pour rejouer le parcours sur des fichiers de production.
     static func fixture(fromDirectory directory: URL) throws -> DirectoryFixture {
         let manifestURL = directory.appendingPathComponent("manifest.json")
         let manifestData = try Data(contentsOf: manifestURL)
@@ -83,7 +79,6 @@ enum UITestData {
         }
     }
 
-    /// PDF d'une page avec un titre lisible.
     static func pdfData() -> Data {
         let bounds = CGRect(x: 0, y: 0, width: 320, height: 220)
         let renderer = UIGraphicsPDFRenderer(bounds: bounds)
@@ -106,8 +101,6 @@ enum UITestData {
         return Data(svg.utf8)
     }
 
-    /// Document de tablature de test : cinq mesures, une note tous les deux
-    /// demi-temps, deux harmoniques et quelques frettes à deux chiffres.
     static func tabDocumentData() -> Data {
         var notes: [[String: Any]] = []
         for index in 0..<40 {
@@ -127,7 +120,6 @@ enum UITestData {
         return (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
     }
 
-    /// WAV PCM 8 bits mono, un demi-seconde de silence.
     static func wavData(seconds: Double = 0.5, sampleRate: Int = 8_000) -> Data {
         let sampleCount = Int(Double(sampleRate) * seconds)
         var data = Data()
@@ -155,7 +147,6 @@ enum UITestData {
         return data
     }
 
-    /// MIDI minimal : en-tête et une piste vide.
     static func midiData() -> Data {
         var data = Data("MThd".utf8)
         data.append(contentsOf: [0, 0, 0, 6, 0, 0, 0, 1, 0, 96])

@@ -66,7 +66,6 @@ final class BundleImporterTests: XCTestCase {
                 return XCTFail("erreur inattendue : \(error)")
             }
         }
-        // Rien n'a été installé ni écrit à côté du dossier cible.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil
         ).count, 0)
@@ -197,7 +196,6 @@ final class BundleImportServiceTests: XCTestCase {
             Bundle(for: Self.self).url(forResource: "cli", withExtension: "autogamme")
         )
         let service = BundleImportService(importer: BundleImporter(root: root))
-        // `onOpenURL` et `application(_:open:)` livrent la même URL.
         service.submit(archive)
         service.submit(archive)
 

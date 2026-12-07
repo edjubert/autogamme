@@ -1,35 +1,29 @@
 import AutogammeCore
 import SwiftUI
 
-/// Position dans la grille : une case et une corde.
 struct TabCursor: Equatable, Hashable {
     var cell: Int
     var string: Int
 }
 
-/// Note en cours de glissement et case survolée.
 struct TabDragState: Equatable {
     var note: TabDocumentNote
     var target: TabCursor
 }
 
-/// Noms des cordes affichés en marge, dérivés de l'accordage.
 enum TabGutter {
     static func label(tuning: [Int], string: Int) -> String {
         guard tuning.indices.contains(string) else { return "?" }
         let name = NoteName.name(from: tuning[string])
         let pitchClass = String(name.prefix { !$0.isNumber && $0 != "-" })
-        // Convention des tablatures ASCII : le mi aigu s'écrit en minuscule.
         return string == tuning.count - 1 && pitchClass == "E" ? "e" : pitchClass
     }
 }
 
 extension TabSystemLayout {
-    /// Fond du papier : sert aussi à masquer le trait derrière les chiffres.
     static let paper = Color(nsColor: .textBackgroundColor)
 }
 
-/// Système de tablature dessiné au Canvas, avec ses zones cliquables.
 struct TabSystemView: View {
     let layout: TabSystemLayout
     let tuning: [Int]
@@ -61,7 +55,7 @@ struct TabSystemView: View {
         .coordinateSpace(name: coordinateSpaceName)
     }
 
-    // MARK: - Dessin
+    // MARK: - Drawing
 
     private func draw(_ context: inout GraphicsContext) {
         let rows = max(layout.stringCount, 1)
@@ -171,7 +165,6 @@ struct TabSystemView: View {
         (note.harmonic ?? false) ? "◇\(note.fret)" : "\(note.fret)"
     }
 
-    /// Chiffre ou libellé posé sur un trait : un fond opaque interrompt le trait.
     private func drawGlyph(
         _ text: String,
         at point: CGPoint,
@@ -235,7 +228,6 @@ struct TabSystemView: View {
         }
     }
 
-    /// Cordes libres d'une case, de la plus aiguë à la plus grave.
     private func freeStrings(atCell cell: Int) -> [Int] {
         let used = Set(notes.filter { $0.cell == cell }.map(\.string))
         let available = (0..<max(layout.stringCount, 1)).filter { !used.contains($0) }

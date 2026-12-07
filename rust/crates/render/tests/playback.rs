@@ -1,4 +1,3 @@
-//! MIDI de lecture : comparaison aux notes de référence de `tiny.mid`.
 
 use std::path::PathBuf;
 
@@ -17,7 +16,6 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// Notes de tablature de `tiny.mid`, placées sur une grille uniforme de 0,125 s.
 fn tab_notes(midi: &[MidiNote], grid: &Grid) -> Vec<TabNote> {
     autogamme_tab::extract_notes(midi, &STANDARD_TUNING, grid)
 }
@@ -75,7 +73,6 @@ fn playback_extends_short_notes_to_sixty_percent_of_the_cell() -> Result<()> {
 
     let produced = read_midi(&out)?;
     assert_eq!(produced.len(), 1);
-    // Case de 0,125 s : la note dure au moins 60 % de la case, soit 0,075 s.
     assert!((produced[0].start - 0.0).abs() <= 0.001, "début");
     assert!(
         (produced[0].end - produced[0].start - 0.075).abs() <= 0.001,

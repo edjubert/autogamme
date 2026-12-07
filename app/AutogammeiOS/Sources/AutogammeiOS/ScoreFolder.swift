@@ -1,8 +1,6 @@
 import Foundation
 
-/// Nommage et réservation des dossiers de morceaux sous Documents/Autogamme.
 enum ScoreFolder {
-    /// « Koyunbaba op. 19 » devient `koyunbaba-op-19`.
     static func slug(_ title: String) -> String {
         let folded = title
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
@@ -25,8 +23,6 @@ enum ScoreFolder {
         return slug.isEmpty ? "morceau" : slug
     }
 
-    /// Dossier cible, dérivé du titre et horodaté pour rester unique. Le dossier
-    /// n'est pas créé : l'appelant écrit dedans puis le renomme.
     static func reserve(in root: URL, title: String, date: Date = Date()) -> URL {
         let slug = slug(title)
         let stamp = Self.stampFormatter.string(from: date)

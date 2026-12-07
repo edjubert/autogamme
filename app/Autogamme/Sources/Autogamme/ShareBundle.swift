@@ -1,22 +1,14 @@
 import Foundation
 
-/// Archive `.autogamme` d'une génération, préparée pour le partage natif
-/// (AirDrop, Messages, Mail).
 enum ShareBundle {
-    /// Extension du fichier produit par `autogamme --bundle`.
     static let fileExtension = "autogamme"
-    /// Longueur maximale du titre conservé, extension non comprise.
     static let maxBaseLength = 60
-    /// Repli quand le titre ne laisse aucun caractère utilisable.
     static let fallbackBase = "generation"
 
-    /// Nom de fichier sûr tiré du titre d'une génération.
     static func fileName(for title: String) -> String {
         "\(sanitizedBase(title)).\(fileExtension)"
     }
 
-    /// Titre réduit à ce qu'un nom de fichier accepte : séparateurs et
-    /// caractères réservés remplacés, bords nettoyés, longueur bornée.
     static func sanitizedBase(_ title: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<>")
             .union(.controlCharacters)
@@ -40,8 +32,6 @@ enum ShareBundle {
         text.trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
     }
 
-    /// Fichier temporaire d'un partage : un dossier par partage, donc aucun
-    /// risque de collision entre deux exports du même titre.
     static func temporaryFile(
         for title: String,
         in root: URL = FileManager.default.temporaryDirectory
@@ -51,13 +41,10 @@ enum ShareBundle {
         return folder.appendingPathComponent(fileName(for: title))
     }
 
-    /// Supprime le dossier temporaire qui porte l'archive.
     static func remove(_ url: URL) {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
-    /// Crée l'archive via le CLI et renvoie son URL temporaire. En cas d'échec,
-    /// le dossier temporaire est retiré : rien ne reste sur le disque.
     static func create(
         enginePath: String,
         generationDirectory: URL,
@@ -71,7 +58,6 @@ enum ShareBundle {
             remove(url)
             throw error
         }
-        // Un moteur qui ignore l'option sortirait sans rien écrire.
         guard FileManager.default.fileExists(atPath: url.path) else {
             remove(url)
             throw EngineError.archiveMissing

@@ -3,9 +3,7 @@ import AutogammeCore
 import CoreImage
 import SwiftUI
 
-/// QR code du payload de partage, rendu par CoreImage.
 enum ShareQRCode {
-    /// Image du QR code encodant `payload`, nil si la génération échoue.
     static func image(for payload: String, scale: CGFloat = 8) -> CGImage? {
         guard let message = payload.data(using: .utf8),
               let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
@@ -17,8 +15,6 @@ enum ShareQRCode {
     }
 }
 
-/// Présente le panneau de partage natif (AirDrop, Messages, Mail…) sur un
-/// fichier, et signale la fin du partage pour libérer l'archive temporaire.
 private struct SharingServicePicker: NSViewRepresentable {
     let url: URL
     let onFinish: () -> Void
@@ -37,7 +33,6 @@ private struct SharingServicePicker: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDelegate {
         private let onFinish: () -> Void
-        /// Retient le panneau tant qu'il est ouvert.
         private var picker: NSSharingServicePicker?
         private var isFinished = false
 
@@ -50,7 +45,6 @@ private struct SharingServicePicker: NSViewRepresentable {
             let picker = NSSharingServicePicker(items: [url])
             picker.delegate = self
             self.picker = picker
-            // L'ancre n'a de fenêtre qu'une fois la vue installée par SwiftUI.
             DispatchQueue.main.async {
                 picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
             }
@@ -80,8 +74,6 @@ private struct SharingServicePicker: NSViewRepresentable {
     }
 }
 
-/// Feuille de partage d'une génération vers l'app iPhone : démarre un serveur
-/// HTTP local, affiche le QR code, l'URL à joindre et l'état du transfert.
 @MainActor
 struct ShareView: View {
     @Environment(\.dismiss) private var dismiss
@@ -90,7 +82,6 @@ struct ShareView: View {
     private let directory: URL
     private let enginePath: String
 
-    /// Progression de la préparation de l'archive `.autogamme`.
     private enum BundleState: Equatable {
         case idle
         case preparing
@@ -154,7 +145,6 @@ struct ShareView: View {
         .padding(24)
         .frame(width: 420)
         .task {
-            // Un échec est déjà porté par l'état affiché par la feuille.
             _ = try? await server.start()
         }
         .onDisappear {
@@ -163,7 +153,6 @@ struct ShareView: View {
         }
     }
 
-    /// Archive `.autogamme` de la génération, partagée par AirDrop.
     private var shareSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Partage natif")
@@ -182,8 +171,6 @@ struct ShareView: View {
                 .background(alignment: .center) {
                     if let archiveURL {
                         SharingServicePicker(url: archiveURL) {
-                            // Le panneau appelle ce retour depuis son propre
-                            // delegate : on retire la vue au tour suivant.
                             DispatchQueue.main.async {
                                 discardArchive()
                                 bundle = .idle
@@ -211,7 +198,6 @@ struct ShareView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Crée l'archive temporaire, puis laisse le panneau de partage s'ouvrir.
     private func prepareArchive() async {
         guard bundle != .preparing else { return }
         discardArchive()
@@ -228,7 +214,6 @@ struct ShareView: View {
         }
     }
 
-    /// Retire l'archive temporaire et son dossier.
     private func discardArchive() {
         guard let archiveURL else { return }
         ShareBundle.remove(archiveURL)

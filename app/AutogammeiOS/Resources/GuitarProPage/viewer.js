@@ -1,14 +1,3 @@
-// Pont entre la WKWebView et l'app iOS.
-//
-// La page est servie par le WKURLSchemeHandler de l'app (schéma autogamme://) :
-// alphaTab y charge son moteur, son Worker, sa police et sa soundfont comme sur
-// une origine HTTP. La partition en cours est servie par la même origine, sous
-// « score ». Rendu en lecture seule : aucune édition, aucun enregistrement.
-//
-// Le moteur, la police et la soundfont sont ceux de l'app macOS
-// (app/Autogamme/Resources/alphaTab) : cette page est la seule partie propre
-// à iOS (mise en page pour un écran étroit, secours quand iOS exige un geste
-// pour autoriser l'audio).
 (() => {
   const base = new URL('.', document.baseURI);
   const vue = document.getElementById('viewport');
@@ -16,8 +5,6 @@
   const boutonSon = document.getElementById('son');
   let api = null;
 
-  // Surface d'inspection pour les tests d'intégration : état du chargement,
-  // notes relues, rendu, lecteur, secours audio.
   const etat = {
     chargement: 'Démarrage',
     notes: [],
@@ -38,8 +25,6 @@
     }
   }
 
-  // alphaTab signale un format inconnu en anglais : la feuille affiche un
-  // message en français, les autres erreurs passent telles quelles.
   function messageLisible(erreur) {
     const texte = erreur?.message ? erreur.message : String(erreur);
     if (/no compatible importer/i.test(texte)) {
@@ -56,9 +41,6 @@
     envoyer({ type: 'erreur', message: etat.erreur });
   }
 
-  // Un import qui lève une exception (fichier tronqué, format inconnu) ne passe
-  // pas toujours par `api.error` : sans ce filet, la feuille resterait sur
-  // « Rendu… » jusqu'au délai de garde.
   window.addEventListener('error', (evenement) => {
     signalerErreur(messageLisible(evenement.error || evenement.message));
   });
@@ -69,17 +51,12 @@
   function reglerApi() {
     return new alphaTab.AlphaTabApi(vue, {
       core: {
-        // La police de gravure est servie par l'app : aucune requête réseau.
         fontDirectory: new URL('font/', base).href,
-        // Chemin absolu du moteur, utilisé par alphaTab pour amorcer son Worker.
         scriptFile: new URL('alphaTab.min.js', base).href,
         logLevel: alphaTab.LogLevel.Warning,
       },
       display: {
-        // Page : les systèmes se replient sur la largeur de l'écran, l'app
-        // laisse défiler verticalement.
         layoutMode: alphaTab.LayoutMode.Page,
-        // Portées + tablature superposées.
         staveProfile: alphaTab.StaveProfile.ScoreTab,
       },
       player: {
@@ -92,8 +69,6 @@
     });
   }
 
-  // Notes de la piste affichée, en cases absolues (double croche = 240 ticks),
-  // corde numérotée depuis la plus grave. Sert au contrôle automatisé.
   function extraireNotes(score, piste) {
     const notes = [];
     const pisteLue = score.tracks[piste];
@@ -118,11 +93,6 @@
     return notes;
   }
 
-  // alphaTab 1.9 importe les modèles d'en-tête et de pied de page d'un GP5 en
-  // minuscules (« %title% ») alors que sa substitution attend « %TITLE% » :
-  // sans cette remise en forme, ni le titre ni le reste des métadonnées du
-  // fichier ne s'affichent. On ne touche qu'aux jetons, le texte du fichier
-  // reste intact.
   function majusculesModeles(score) {
     score.style?.headerAndFooter?.forEach((style) => {
       if (!style?.template) return;
@@ -130,10 +100,6 @@
     });
   }
 
-  // Sur iOS, un `play()` déclenché par `evaluateJavaScript` n'est pas un geste
-  // utilisateur : selon la version, WebKit laisse le contexte audio suspendu et
-  // la lecture reste silencieuse. On surveille donc l'avancement réel de la
-  // position et, s'il ne démarre pas, on propose un appui dans la page.
   let surveillance = null;
   let lectureDemandee = 0;
 
@@ -163,8 +129,6 @@
     }, 250);
   }
 
-  // Un appui sur le bouton est un geste réel : relancer la lecture depuis la
-  // page fait repartir le contexte audio. La position repart de zéro.
   boutonSon.addEventListener('click', () => {
     boutonSon.hidden = true;
     etat.son = '';
@@ -234,7 +198,6 @@
     requete.send();
   }
 
-  // API appelée depuis Swift par evaluateJavaScript.
   window.autogamme = {
     lecturePause: () => api?.playPause(),
     stop: () => api?.stop(),
@@ -243,7 +206,6 @@
       if (!api?.score || !api.score.tracks[index]) return;
       pisteCourante = index;
       etat.notes = extraireNotes(api.score, index);
-      // renderTracks restreint l'affichage et la lecture à la piste choisie.
       api.renderTracks([api.score.tracks[index]]);
     },
   };

@@ -1,5 +1,3 @@
-//! Boucle stdio du serveur MCP : une requête JSON par ligne, une réponse par
-//! ligne, rien d'autre sur stdout (les journaux vont sur stderr).
 
 use std::io::{BufRead, Write};
 
@@ -9,16 +7,13 @@ use crate::jsonrpc::{self, Request, RpcError};
 use crate::tools;
 use crate::workspace::Workspace;
 
-/// Version de protocole annoncée quand le client n'en propose pas.
 pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 
-/// Consignes renvoyées dans `initialize`.
 const INSTRUCTIONS: &str = "Serveur local autogamme. Enchaînement typique : chapters_list pour \
 repérer un chapitre, generate pour produire une génération, tablature_read puis tablature_stats \
 ou review pour audit, tablature_set_note / remove_note / move_note pour corriger, render_tab puis \
 export pour vérifier les sorties. Tous les chemins sont relatifs à AUTOGAMME_WORKSPACE.";
 
-/// Sert le protocole jusqu'à la fermeture de l'entrée standard.
 pub fn serve<R: BufRead, W: Write>(
     mut input: R,
     mut output: W,
@@ -41,8 +36,6 @@ pub fn serve<R: BufRead, W: Write>(
     }
 }
 
-/// Traite une ligne et renvoie la réponse à écrire, `None` pour une
-/// notification.
 pub fn handle(line: &str, workspace: &Workspace) -> Option<String> {
     match jsonrpc::decode(line) {
         Err(failure) => Some(jsonrpc::to_line(&jsonrpc::error_response(
@@ -124,7 +117,6 @@ mod tests {
     fn notifications_are_never_answered() {
         let line = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
         assert!(handle(line, &workspace()).is_none());
-        // Une méthode inconnue notifiée ne produit pas non plus de réponse.
         let unknown = r#"{"jsonrpc":"2.0","method":"nope"}"#;
         assert!(handle(unknown, &workspace()).is_none());
     }

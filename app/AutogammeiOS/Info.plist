@@ -39,8 +39,6 @@
             <string>Tablature Guitar Pro</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
-            <!-- Alternate : Guitar Pro reste l'app par défaut pour ses propres
-                 fichiers, Autogamme s'ajoute à « Ouvrir avec », AirDrop et Mail. -->
             <key>LSHandlerRank</key>
             <string>Alternate</string>
             <key>LSItemContentTypes</key>

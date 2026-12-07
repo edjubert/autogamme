@@ -1,12 +1,8 @@
 import AutogammeCore
 import SwiftUI
 
-/// Dessin du manche seul : cordes horizontales, frettes verticales, repères,
-/// libellés d'accordage au sillet et pastilles de notes. Le défilement et le
-/// choix des notes sont laissés à `NeckView`.
 struct NeckCanvas: View {
     let layout: NeckLayout
-    /// Hauteurs MIDI des cordes, de la plus grave à la plus aiguë.
     let tuning: [Int]
     let notes: [TabDocumentNote]
     let cursorCell: Int?
@@ -80,7 +76,6 @@ struct NeckCanvas: View {
             frets.addLine(to: CGPoint(x: layout.fretLineX(fret), y: bottom))
         }
         context.stroke(frets, with: .color(.secondary.opacity(0.4)), lineWidth: 1)
-        // Le sillet se distingue des frettes par son épaisseur.
         var nut = Path()
         nut.move(to: CGPoint(x: layout.nutX, y: top))
         nut.addLine(to: CGPoint(x: layout.nutX, y: bottom))
@@ -104,8 +99,6 @@ struct NeckCanvas: View {
         for position in dots.past {
             drawDot(position, active: false, in: &context)
         }
-        // La case courante par-dessus, pour qu'aucune pastille du morceau ne la
-        // recouvre.
         for position in dots.active {
             drawDot(position, active: true, in: &context)
         }
@@ -145,7 +138,6 @@ struct NeckCanvas: View {
         )
     }
 
-    /// Les frettes à deux chiffres doivent tenir dans la pastille.
     private func glyphSize(forFret fret: Int, active: Bool) -> CGFloat {
         let base = layout.glyphSize * (active ? 1.1 : 1)
         return fret >= 10 ? base * 0.82 : base

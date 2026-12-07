@@ -1,8 +1,3 @@
-//! Harnais d'intégration : lance le binaire `autogamme-mcp`, dialogue en
-//! JSON-RPC sur stdin/stdout et vérifie les réponses, comme un client MCP.
-//!
-//! Chaque test travaille dans un dossier temporaire qui sert de
-//! `AUTOGAMME_WORKSPACE`, avec une copie de `rust/fixtures/expected_tablature.json`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -10,7 +5,6 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{json, Value};
 
-/// Client MCP minimal sur le binaire.
 struct Serveur {
     child: Child,
     stdin: ChildStdin,
@@ -83,7 +77,6 @@ impl Serveur {
         response["result"].clone()
     }
 
-    /// Appelle un outil et renvoie le résultat brut (content + isError).
     fn tool(&mut self, name: &str, arguments: Value) -> Value {
         let response = self.request("tools/call", json!({"name": name, "arguments": arguments}));
         assert!(
@@ -101,7 +94,6 @@ impl Drop for Serveur {
     }
 }
 
-/// Contenu JSON d'un résultat d'outil réussi.
 fn contenu(result: &Value) -> Value {
     assert_eq!(
         result["isError"],
@@ -114,7 +106,6 @@ fn contenu(result: &Value) -> Value {
     serde_json::from_str(text).unwrap_or_else(|error| panic!("JSON illisible ({error}) : {text}"))
 }
 
-/// Message d'erreur d'un résultat d'outil en échec.
 fn erreur(result: &Value) -> String {
     assert_eq!(
         result["isError"],
@@ -127,7 +118,6 @@ fn erreur(result: &Value) -> String {
         .to_string()
 }
 
-/// Dossier temporaire, supprimé à la fin du test.
 struct Bac(PathBuf);
 
 impl Bac {
@@ -146,7 +136,6 @@ impl Bac {
         &self.0
     }
 
-    /// Copie la fixture d'or en `tablature.json`.
     fn fixture(&self) -> PathBuf {
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/expected_tablature.json");
@@ -263,7 +252,6 @@ fn edite_ajoute_deplace_et_supprime() {
     assert_eq!(ajout["action"], "added", "{ajout}");
     assert_eq!(ajout["noteCount"], 7);
 
-    // Le fichier est bien écrit sur disque.
     let disque: Value = serde_json::from_slice(&std::fs::read(&fichier).expect("relecture"))
         .expect("JSON sur disque");
     assert_eq!(disque["notes"].as_array().expect("notes").len(), 7);
@@ -381,7 +369,6 @@ fn refuse_les_traversals_et_les_bornes() {
     ));
     assert!(case.contains("cellule"), "{case}");
 
-    // La fixture n'a pas été modifiée par les appels refusés.
     let tout = contenu(&serveur.tool("tablature_read", json!({"dir": "."})));
     assert_eq!(tout["noteCount"], 6, "{tout}");
 }
@@ -392,23 +379,19 @@ fn erreurs_jsonrpc_propres() {
     let mut serveur = Serveur::new(bac.path(), &[]);
     serveur.initialize();
 
-    // JSON illisible : -32700 avec id null.
     serveur.send_line("{pas du json");
     let parse = serveur.read();
     assert_eq!(parse["error"]["code"], json!(-32700), "{parse}");
     assert_eq!(parse["id"], json!(null));
 
-    // Requête non objet : -32600.
     serveur.send_line("[1, 2]");
     let invalid = serveur.read();
     assert_eq!(invalid["error"]["code"], json!(-32600), "{invalid}");
 
-    // Méthode inconnue : -32601.
     let unknown = serveur.request("tools/ping", json!({}));
     assert_eq!(unknown["error"]["code"], json!(-32601), "{unknown}");
     assert!(unknown["result"].is_null());
 
-    // Outil inconnu et params incomplets : -32602.
     let missing_tool = serveur.request("tools/call", json!({"name": "nope", "arguments": {}}));
     assert_eq!(
         missing_tool["error"]["code"],
@@ -428,7 +411,6 @@ fn erreurs_jsonrpc_propres() {
         "{bad_arguments}"
     );
 
-    // Une notification ne reçoit jamais de réponse : le ping suivant arrive en premier.
     serveur
         .send_line(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string());
     serveur.send_line(&json!({"jsonrpc": "2.0", "method": "inconnue/notifiee"}).to_string());
@@ -439,8 +421,6 @@ fn erreurs_jsonrpc_propres() {
 #[test]
 fn generate_remonte_l_erreur_du_cli_introuvable() {
     let bac = Bac::new("cli");
-    // La source doit exister dans l'espace de travail pour que l'appel atteigne
-    // le lancement du CLI.
     std::fs::write(bac.path().join("morceau.wav"), b"pas de l'audio").expect("source locale");
     let mut serveur = Serveur::new(
         bac.path(),

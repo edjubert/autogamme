@@ -1,9 +1,3 @@
-//! Tests d'or de la transcription : comparaison avec les sorties du moteur
-//! Python de référence (`rust/fixtures/expected_*_notes.json`).
-//!
-//! Les instants de référence sont ceux du MIDI écrit par Python, donc
-//! quantifiés au tick (0,5/220 s) : les tolérances tiennent compte de ce
-//! décalage d'arrondi.
 
 use std::path::PathBuf;
 
@@ -17,7 +11,6 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Lit un WAV mono PCM 16 bits ou flottant 32 bits et retourne (samples, taux).
 fn read_wav(path: &PathBuf) -> (Vec<f32>, u32) {
     let data = std::fs::read(path)
         .unwrap_or_else(|error| panic!("lecture de {} : {error}", path.display()));
@@ -101,7 +94,6 @@ fn describe(notes: &[MidiNote]) -> String {
         .join(", ")
 }
 
-/// Vérifie qu'une note de référence a un équivalent proche dans la sortie.
 fn assert_matches_reference(found: &[MidiNote], reference: &[MidiNote]) {
     for note in reference {
         let candidate = found.iter().find(|candidate| {
@@ -168,7 +160,6 @@ fn guitar_chord_gives_e_a_d() {
         );
     }
 
-    // La référence donne le Mi2 en deux segments : on tolère 1 ou 2 notes.
     let count_40 = notes.iter().filter(|note| note.pitch == 40).count();
     assert!(
         (1..=2).contains(&count_40),

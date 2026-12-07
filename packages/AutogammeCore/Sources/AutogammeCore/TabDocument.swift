@@ -1,6 +1,6 @@
 import Foundation
 
-/// Note d'une case de tablature : une corde porte au plus une note par case.
+/// One note in an editable tablature: a grid cell, a string, and a fret.
 public struct TabDocumentNote: Codable, Identifiable, Equatable {
     public var cell: Int
     public var string: Int
@@ -14,11 +14,9 @@ public struct TabDocumentNote: Codable, Identifiable, Equatable {
         self.harmonic = harmonic
     }
 
-    /// Identité stable d'une case occupée (une note par case et par corde).
     public var id: String { "\(cell)-\(string)" }
 }
 
-/// Document de tablature éditable (miroir de tablature.json côté moteur).
 public struct TabDocument: Codable, Equatable {
     public var tuning: [Int]
     public var beatsPerBar: Int?

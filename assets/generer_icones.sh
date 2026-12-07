@@ -1,24 +1,17 @@
 #!/bin/bash
-# Régénère les icônes d'application depuis les masters SVG de `assets/`.
-# Usage : ./assets/generer_icones.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for tool in rsvg-convert iconutil python3; do
+for tool in rsvg-convert iconutil ffmpeg; do
     command -v "$tool" >/dev/null 2>&1 || {
-        echo "Outil manquant : $tool" >&2
+        echo "Missing tool: $tool" >&2
         exit 1
     }
 done
-python3 -c 'import PIL' 2>/dev/null || {
-    echo "Pillow manquant : python3 -m pip install pillow" >&2
-    exit 1
-}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# macOS : icône 1024 avec marge transparente et coins arrondis, puis .icns.
 ICONSET="$TMP/AppIcon.iconset"
 mkdir -p "$ICONSET"
 while read -r size name; do
@@ -40,26 +33,14 @@ iconutil -c icns "$ICONSET" -o app/Autogamme/AppIcon.icns
 rsvg-convert -w 1024 -h 1024 assets/logo_appicon_macos.svg \
     -o assets/logo_appicon_macos.png
 
-# iOS : icône 1024 en plein cadre, sans canal alpha. Le système applique le
-# masque arrondi lui-même, donc le fond doit couvrir les quatre coins.
 ASSETS="app/AutogammeiOS/Resources/Assets.xcassets"
 APPICON="$ASSETS/AppIcon.appiconset"
 mkdir -p "$ASSETS"
 rm -rf "$APPICON"
 mkdir -p "$APPICON"
 rsvg-convert -w 1024 -h 1024 assets/logo_appicon_ios.svg -o "$TMP/ios.png"
-python3 - "$TMP/ios.png" "$TMP/ios-flat.png" <<'PY'
-import sys
-from PIL import Image
-
-source, destination = sys.argv[1], sys.argv[2]
-image = Image.open(source).convert("RGBA")
-flattened = Image.new("RGB", image.size, "#F7F3EA")
-flattened.paste(image, mask=image.getchannel("A"))
-flattened.save(destination, "PNG", optimize=True)
-PY
-cp "$TMP/ios-flat.png" "$APPICON/AppIcon-1024.png"
-cp "$TMP/ios-flat.png" assets/logo_appicon_ios.png
+ffmpeg -loglevel error -y -i "$TMP/ios.png" -pix_fmt rgb24 "$APPICON/AppIcon-1024.png"
+cp "$APPICON/AppIcon-1024.png" assets/logo_appicon_ios.png
 
 cat > "$ASSETS/Contents.json" <<'JSON'
 {
@@ -86,8 +67,6 @@ cat > "$APPICON/Contents.json" <<'JSON'
 }
 JSON
 
-python3 -m json.tool "$ASSETS/Contents.json" >/dev/null
-python3 -m json.tool "$APPICON/Contents.json" >/dev/null
-echo "macOS : app/Autogamme/AppIcon.icns"
-echo "iOS   : $APPICON/AppIcon-1024.png"
-echo "Aperçus : assets/logo_appicon_macos.png, assets/logo_appicon_ios.png"
+echo "macOS: app/Autogamme/AppIcon.icns"
+echo "iOS:   $APPICON/AppIcon-1024.png"
+echo "Previews: assets/logo_appicon_macos.png, assets/logo_appicon_ios.png"

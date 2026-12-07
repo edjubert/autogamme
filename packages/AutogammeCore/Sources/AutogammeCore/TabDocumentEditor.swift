@@ -1,27 +1,17 @@
 import Foundation
 
-/// Logique d'édition du document de tablature, sans dépendance UI.
-///
-/// Chaque mutation valide ses bornes, garde les notes triées par case puis par
-/// corde et empile l'état précédent pour annuler/rétablir. Les mutations
-/// refusées ne touchent ni au document ni à l'historique.
+/// Edits a tablature document with undo and redo, validating cells, strings,
+/// and frets on every mutation.
 public struct TabDocumentEditor {
-    /// Frette maximale acceptée, comme le moteur (`MAX_FRET`).
     public static let maxFret = 24
-    /// Case maximale acceptée : borne le nombre de systèmes affichables.
     public static let maxCell = 4096
-    /// Profondeur de la pile d'annulation, en états complets.
     public static let undoDepth = 100
 
     public private(set) var document: TabDocument
 
-    /// Document de référence pour l'indicateur « modifications non
-    /// enregistrées » : dernier état chargé ou enregistré.
     private var baseline: TabDocument
     private var undoStack: [TabDocument] = []
     private var redoStack: [TabDocument] = []
-    /// Clé de la dernière saisie fusionnée (deux chiffres tapés sur la même
-    /// case ne doivent produire qu'une seule étape d'annulation).
     private var coalesceKey: String?
 
     public init(document: TabDocument) {
@@ -31,7 +21,6 @@ public struct TabDocumentEditor {
         baseline = sorted
     }
 
-    /// Nombre de cordes de l'accordage courant.
     public var stringCount: Int { document.tuning.count }
 
     public var canUndo: Bool { !undoStack.isEmpty }
@@ -40,22 +29,14 @@ public struct TabDocumentEditor {
 
     public var hasUnsavedChanges: Bool { document != baseline }
 
-    /// Note présente sur une case et une corde données.
     public func note(cell: Int, string: Int) -> TabDocumentNote? {
         document.notes.first { $0.cell == cell && $0.string == string }
     }
 
-    /// Notes présentes sur une corde donnée d'une case, triées par corde.
     public func notes(inCell cell: Int) -> [TabDocumentNote] {
         document.notes.filter { $0.cell == cell }
     }
 
-    /// Écrit une frette, en créant la note si la case est vide. Une note
-    /// existante garde son marqueur d'harmonique.
-    ///
-    /// - Parameter coalesce: fusionne l'étape d'annulation avec la précédente
-    ///   si elle portait sur la même case et la même corde.
-    /// - Returns: `false` si la case, la corde ou la frette est hors bornes.
     @discardableResult
     public mutating func setFret(cell: Int, string: Int, fret: Int, coalesce: Bool = false) -> Bool {
         guard isValid(cell: cell), isValid(string: string), (0...Self.maxFret).contains(fret) else {
@@ -73,7 +54,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Retire la note d'une case. Retourne `false` si la case est vide.
     @discardableResult
     public mutating func removeNote(cell: Int, string: Int) -> Bool {
         guard let index = document.notes.firstIndex(where: { $0.cell == cell && $0.string == string }) else {
@@ -84,11 +64,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Déplace une note : la frette et le marqueur d'harmonique sont conservés,
-    /// et une note déjà présente à la destination est remplacée.
-    ///
-    /// - Returns: `false` si la source est vide, si la destination est hors
-    ///   bornes, ou si la destination est la position d'origine.
     @discardableResult
     public mutating func moveNote(fromCell: Int, fromString: Int, toCell: Int, toString: Int) -> Bool {
         guard isValid(cell: toCell), isValid(string: toString) else { return false }
@@ -108,7 +83,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Bascule le marqueur d'harmonique d'une note existante.
     @discardableResult
     public mutating func toggleHarmonic(cell: Int, string: Int) -> Bool {
         guard let index = document.notes.firstIndex(where: { $0.cell == cell && $0.string == string }) else {
@@ -119,7 +93,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Revient à l'état précédent. Retourne `false` si la pile est vide.
     @discardableResult
     public mutating func undo() -> Bool {
         guard let previous = undoStack.popLast() else { return false }
@@ -129,7 +102,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Rétablit l'état annulé. Retourne `false` si la pile est vide.
     @discardableResult
     public mutating func redo() -> Bool {
         guard let next = redoStack.popLast() else { return false }
@@ -139,8 +111,6 @@ public struct TabDocumentEditor {
         return true
     }
 
-    /// Marque le document courant comme enregistré : l'indicateur de
-    /// modifications repart de zéro, l'historique d'annulation est conservé.
     public mutating func markSaved() {
         baseline = document
     }

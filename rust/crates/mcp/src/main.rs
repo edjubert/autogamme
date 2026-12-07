@@ -1,4 +1,3 @@
-//! Entrée du serveur MCP : résout l'espace de travail puis sert stdio.
 
 use std::io::{self, BufWriter};
 use std::process::ExitCode;

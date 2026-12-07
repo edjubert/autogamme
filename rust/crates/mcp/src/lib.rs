@@ -1,11 +1,5 @@
-//! Serveur MCP local pour piloter autogamme depuis un client IA.
-//!
-//! JSON-RPC 2.0 sur stdio (une requête par ligne) : `initialize`, `tools/list`
-//! et `tools/call`. Les outils délèguent la génération au binaire
-//! `autogamme` et éditent `tablature.json` en direct.
-//!
-//! Accès fichiers limité à `AUTOGAMME_WORKSPACE` (ou au dossier courant),
-//! chemins canonicalisés puis vérifiés. Aucune commande shell arbitraire.
+//! MCP server exposing generation, editing, and review tools.
+
 
 pub mod args;
 pub mod cli;

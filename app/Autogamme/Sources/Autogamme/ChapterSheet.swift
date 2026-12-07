@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Feuille « Chapitres » : mosaïque de vignettes, sélection multiple et
-/// lancement de la transcription des chapitres retenus.
 struct ChapterSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -101,8 +99,6 @@ struct ChapterSheet: View {
     }
 }
 
-/// Carte de la mosaïque : vignette, titre et durée. `chapter` à `nil` donne la
-/// carte « Tout le morceau ».
 private struct ChapterCard: View {
     let chapter: Chapter?
     let selected: Bool
@@ -156,8 +152,6 @@ private struct ChapterCard: View {
     }
 }
 
-/// Vignette JPEG du chapitre, avec un placeholder quand le fichier manque ou
-/// que le CLI n'a pas pu l'écrire.
 private struct ChapterThumbnail: View {
     let path: String?
     let systemImage: String

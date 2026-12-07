@@ -9,7 +9,7 @@ struct SettingsView: View {
             Section("Moteur") {
                 TextField("Chemin du CLI autogamme", text: $enginePath)
                     .textFieldStyle(.roundedBorder)
-                Text("Chemin détecté depuis le dossier de travail ou depuis l’application, dans .venv311/bin/autogamme.")
+                Text("Chemin détecté depuis le dossier de travail ou depuis l’application, dans rust/target/release/autogamme.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Enregistrer") {

@@ -1,7 +1,6 @@
 import SwiftUI
 import WebKit
 
-/// État exposé par la page alphaTab : titre, pistes, lecture, erreurs.
 @MainActor
 final class GuitarProSession: ObservableObject {
     @Published var title = ""
@@ -11,16 +10,12 @@ final class GuitarProSession: ObservableObject {
     @Published var isPlayerReady = false
     @Published var isPlaying = false
     @Published var isRendering = true
-    /// iOS a refusé de démarrer l'audio : la page propose un appui pour le
-    /// débloquer, la barre de lecture le signale.
     @Published var audioBlocked = false
     @Published var error: String?
 
-    /// Rang de la piste affichée : alphaTab rend et joue la piste choisie.
     @Published var trackIndex = 0
 }
 
-/// Commandes envoyées à la page alphaTab depuis les contrôles SwiftUI.
 @MainActor
 final class AlphaTabBridge: ObservableObject {
     weak var coordinator: AlphaTabWebView.Coordinator?
@@ -28,7 +23,6 @@ final class AlphaTabBridge: ObservableObject {
     func togglePlayback() { coordinator?.togglePlayback() }
 }
 
-/// WKWebView de la page alphaTab, avec le pont de messages vers la session.
 struct AlphaTabWebView: UIViewRepresentable {
     let file: GuitarProFile
     let session: GuitarProSession
@@ -40,9 +34,6 @@ struct AlphaTabWebView: UIViewRepresentable {
             AlphaTabSchemeHandler(score: file.data),
             forURLScheme: AlphaTabAssets.scheme
         )
-        // Le bouton Lecture fournit le geste attendu par SwiftUI, mais
-        // `evaluateJavaScript` n'est pas un geste utilisateur pour WebKit : on
-        // lève donc l'exigence d'autoplay pour que la commande démarre l'audio.
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsInlineMediaPlayback = true
         configuration.userContentController.add(context.coordinator, name: Coordinator.name)
@@ -51,7 +42,6 @@ struct AlphaTabWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
-        // La page gère elle-même ses marges et son défilement.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         context.coordinator.webView = webView
         bridge.coordinator = context.coordinator
@@ -102,8 +92,6 @@ struct AlphaTabWebView: UIViewRepresentable {
                 requestedTrack = 0
                 session.error = nil
             case "rendu":
-                // Ne pas effacer une erreur déjà signalée : alphaTab rend une
-                // page vide après un import refusé, et le message disparaîtrait.
                 session.isRendering = false
             case "lecteur":
                 session.isPlayerReady = true

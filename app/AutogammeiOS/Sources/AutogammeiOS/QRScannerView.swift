@@ -1,7 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// Scanner de QR code (AVCaptureMetadataOutput) présenté en plein écran.
 struct QRScannerView: UIViewControllerRepresentable {
     let onCode: (String) -> Void
 

@@ -1,23 +1,17 @@
-//! Lecture et écriture de `tablature.json` (contrat `TabDocument` du crate model).
 
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use autogamme_model::{TabDocument, TabDocumentNote, MAX_FRET};
 
-/// Nom du document éditable dans un dossier de génération.
 pub const TABLATURE: &str = "tablature.json";
-/// Nom du manifeste dans un dossier de génération.
 pub const MANIFEST: &str = "manifest.json";
-/// Indice de la dernière corde (corde 0 = la plus grave).
 pub const MAX_STRING: usize = 5;
 
 pub fn path(dir: &Path) -> std::path::PathBuf {
     dir.join(TABLATURE)
 }
 
-/// Charge le document et vérifie sa structure (pas les frettes, laissées à
-/// l'outil `review`).
 pub fn load(dir: &Path) -> Result<TabDocument> {
     let file = path(dir);
     let data = std::fs::read(&file)
@@ -39,7 +33,6 @@ pub fn load(dir: &Path) -> Result<TabDocument> {
     Ok(document)
 }
 
-/// Écrit le document trié par case puis corde, comme le fait le CLI.
 pub fn save(dir: &Path, document: &TabDocument) -> Result<()> {
     let mut sorted = document.clone();
     sorted
@@ -49,8 +42,6 @@ pub fn save(dir: &Path, document: &TabDocument) -> Result<()> {
         .notes
         .dedup_by(|a, b| a.cell == b.cell && a.string == b.string);
     let file = path(dir);
-    // Tableau indente sur deux espaces, terminaison par un saut de ligne pour
-    // que le fichier reste lisible en diff.
     let mut data = serde_json::to_vec_pretty(&sorted).context("sérialisation de tablature.json")?;
     data.push(b'\n');
     std::fs::write(&file, data)
@@ -79,14 +70,12 @@ pub fn validate_fret(fret: i64) -> Result<()> {
     Ok(())
 }
 
-/// Vérifie une position complète avant de toucher au document.
 pub fn validate_note(cell: i64, string: i64, fret: i64) -> Result<()> {
     validate_cell(cell)?;
     validate_string(string)?;
     validate_fret(fret)
 }
 
-/// Construit une note depuis des entiers validés.
 pub fn note(cell: i64, string: i64, fret: i64, harmonic: bool) -> TabDocumentNote {
     TabDocumentNote {
         cell,
@@ -122,7 +111,6 @@ mod tests {
         save(&dir, &document).expect("écriture");
         let loaded = load(&dir).expect("lecture");
         assert_eq!(loaded.notes.len(), 2);
-        // Le fichier est trié par case puis corde.
         assert_eq!(loaded.notes[0].cell, 0);
         assert_eq!(loaded.notes[1].cell, 4);
         std::fs::remove_dir_all(&dir).ok();

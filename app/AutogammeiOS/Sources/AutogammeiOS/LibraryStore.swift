@@ -1,20 +1,16 @@
 import AutogammeCore
 import Foundation
 
-/// Bibliothèque locale : un dossier par morceau sous `Documents/Autogamme/`.
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var scores: [ImportedScore] = []
     @Published private(set) var errorMessage: String?
 
-    /// Racine des morceaux importés, créée au premier accès.
     nonisolated static var root: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return rootDirectory(in: documents)
     }
 
-    /// Calcule la racine sous `documents`. Reprend l'ancien dossier `AutoSheet`
-    /// s'il existe et que le nouveau n'a pas été créé.
     nonisolated static func rootDirectory(
         in documents: URL,
         fileManager: FileManager = .default

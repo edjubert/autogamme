@@ -1,8 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// Visualiseur Guitar Pro : portées + tablature rendues par alphaTab, lecture
-/// par soundfont, sélection de piste et fermeture. Lecture seule.
 struct GuitarProViewerSheet: View {
     let file: GuitarProFile
 
@@ -43,9 +41,6 @@ struct GuitarProViewerSheet: View {
                 }
             }
             .task {
-                // Filet : un fichier qu'alphaTab n'arrive pas à lire ne produit
-                // ni rendu ni erreur explicite, la feuille resterait sur
-                // « Rendu… ».
                 try? await Task.sleep(for: .seconds(20))
                 if session.isRendering, session.error == nil {
                     session.error = "Le fichier n'a pas pu être lu : aucun rendu après 20 secondes."
@@ -59,8 +54,6 @@ struct GuitarProViewerSheet: View {
         session.title.isEmpty ? file.url.lastPathComponent : session.title
     }
 
-    /// Artiste, nom du fichier et nombre de mesures : ce que le fichier dit de
-    /// lui-même, sans rien inventer.
     private var sousTitre: String {
         var morceaux: [String] = []
         if !session.artist.isEmpty { morceaux.append(session.artist) }
@@ -69,8 +62,6 @@ struct GuitarProViewerSheet: View {
         return morceaux.joined(separator: " · ")
     }
 
-    /// WKWebView sort par défaut en catégorie « ambient » : le son serait coupé
-    /// par le commutateur silencieux de l'iPhone.
     private func preparerSessionAudio() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
@@ -149,7 +140,6 @@ struct GuitarProViewerSheet: View {
     }
 }
 
-/// Message affiché quand alphaTab ne sait pas lire le fichier.
 private struct GuitarProErrorView: View {
     let message: String
     let name: String

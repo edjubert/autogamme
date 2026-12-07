@@ -1,65 +1,62 @@
-# Moteur Rust (portage en cours)
+# Rust engine
 
-Portage du moteur Python `src/autogamme` vers un binaire unique. Le moteur
-Python reste la référence de comportement tant que la parité n'est pas validée.
+Single binary for the Autogamme engine: audio decoding, beat tracking,
+transcription, tablature assignment, MusicXML rendering, PDF output, and Guitar
+Pro import and export.
 
-## Organisation
+## Layout
 
-| Crate | Rôle | État |
-| --- | --- | --- |
-| `model` | contrat partagé : grille, notes, MIDI, manifeste, `tablature.json` | fait |
-| `tab` | attribution cordes/frettes, tablature ASCII | fait |
-| `render` | PDF de tablature, MIDI de lecture | fait |
-| `musicxml` | partition MusicXML sans music21 | fait |
-| `audio` | décodage, beats, mesure | fait |
-| `transcribe` | Basic Pitch ONNX (CQT incluse dans le graphe) | fait |
-| `cli` | orchestration `autogamme` | fait |
+| Crate | Role |
+| --- | --- |
+| `model` | Shared contract: grid, notes, MIDI, manifest, `tablature.json` |
+| `tab` | String and fret assignment, ASCII tablature |
+| `render` | Tablature PDF, playback MIDI |
+| `musicxml` | MusicXML score and tablature |
+| `audio` | Decoding, beats, meter |
+| `transcribe` | Basic Pitch ONNX (CQT included in the graph) |
+| `fingering` | Viterbi fingering and video observations |
+| `mcp` | MCP server for tablature review and edits |
+| `cli` | `autogamme` command line |
 
-## Commandes
+## Commands
 
 ```bash
 cd rust
 cargo test --workspace
 cargo build --release
 
-# utilisation directe
 ./target/release/autogamme --help
-./scripts/autogamme.sh --help        # build + lance depuis n'importe où
+./scripts/autogamme.sh --help        # build and run from any directory
 
-# installation dans ~/.cargo/bin
-cargo install --path crates/cli
+cargo install --path crates/cli      # install in ~/.cargo/bin
 
-# exemples
-./target/release/autogamme "https://www.youtube.com/watch?v=..." --out sortie
-./target/release/autogamme morceau.wav --out sortie --tuning D2,A2,D3,A3,D4,F4
-./target/release/autogamme --rerender sortie --tuning E2,A2,D3,G3,B3,E4
-./target/release/autogamme --render-tab sortie
-./target/release/autogamme --no-fingering morceau.wav --out sortie   # doigté glouton historique
+./target/release/autogamme "https://www.youtube.com/watch?v=..." --out output
+./target/release/autogamme song.wav --out output --tuning D2,A2,D3,A3,D4,F4
+./target/release/autogamme --rerender output --tuning E2,A2,D3,G3,B3,E4
+./target/release/autogamme --render-tab output
+./target/release/autogamme --no-fingering song.wav --out output   # greedy fingering
 ```
 
-Prérequis : `yt-dlp` et `ffmpeg` pour les URL, `verovio` (Homebrew) pour
+Requirements: `yt-dlp` and `ffmpeg` for URLs, `verovio` (Homebrew) for
 `partition.svg`.
 
-Le CLI reproduira les options du moteur Python (`--out`, `--title`, `--tuning`,
-`--rerender`, `--render-tab`, `--detect-harmonics`) et les mêmes fichiers de
-sortie, pour que l'app macOS n'ait qu'à changer le chemin du binaire.
+## Golden fixtures
 
-## Fixtures d'or
+`rust/fixtures` contains reference inputs and outputs for the test suites:
+expected tablature, editable document, playback MIDI, 120 BPM clicks for 3/4
+and 4/4, sine and chord audio for transcription, and Guitar Pro files. Each
+crate compares its output against these files. Fixtures are committed and must
+not be edited by hand.
 
-`rust/fixtures` contient les entrées et sorties de référence générées par le
-moteur Python (tablature attendue, document éditable, MIDI de lecture, clics
-120 BPM pour les mesures 3 et 4, sinusoïde et accord pour la transcription).
-Chaque crate teste sa sortie contre ces fichiers.
+## ONNX model
 
-## Modèle ONNX
-
-`crates/transcribe/assets/nmp.onnx` : Basic Pitch (Spotify, Apache 2.0),
-embarqué dans le binaire.
+`crates/transcribe/assets/nmp.onnx`: Basic Pitch (Spotify, Apache 2.0), embedded
+in the binary.
 
 ## Notes
 
-- Le modèle ONNX contient le CQT et le HarmonicStacking : l'entrée est l'audio
-  brut, aucun prétraitement HCQT à recoder.
-- `ort` est épinglé à `=2.0.0-rc.10` (ONNX Runtime 1.22) : les binaires plus
-  récents (coreml) dérivent numériquement et font échouer une note de la fixture.
-- `partition.svg` passe par le binaire `verovio` (Homebrew) quand il est présent.
+- The ONNX graph includes CQT and HarmonicStacking: the input is raw audio, so
+  no HCQT preprocessing is needed.
+- `ort` is pinned to `=2.0.0-rc.10` (ONNX Runtime 1.22). Newer binaries,
+  including the CoreML build, drift numerically and fail one fixture note.
+- `partition.svg` uses the `verovio` binary from Homebrew when available.

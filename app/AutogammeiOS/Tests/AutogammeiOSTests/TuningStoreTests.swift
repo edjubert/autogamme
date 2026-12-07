@@ -6,7 +6,6 @@ import XCTest
 final class TuningStoreTests: XCTestCase {
     private var root: URL!
 
-    /// Accordage ouvert en ré (D A D G B E), différent du classique.
     private let openD = [38, 45, 50, 55, 59, 64]
 
     override func setUpWithError() throws {

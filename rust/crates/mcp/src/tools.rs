@@ -1,9 +1,3 @@
-//! Contrat des outils MCP : schémas exposés par `tools/list` et exécution des
-//! appels `tools/call`.
-//!
-//! Les outils qui délèguent au CLI (`chapters_list`, `generate`, `rerender`,
-//! `render_tab`) lancent `autogamme` sans shell. Les autres lisent ou
-//! écrivent `tablature.json` directement.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -21,7 +15,6 @@ use crate::jsonrpc::RpcError;
 use crate::tablature;
 use crate::workspace::Workspace;
 
-/// Noms des champs de sortie exportés par le CLI, par famille de format.
 const EXPORTS: [(&str, &[&str]); 6] = [
     ("musicxml", &["partition.musicxml"]),
     ("musicxmlTablature", &["tablature.musicxml"]),
@@ -31,7 +24,6 @@ const EXPORTS: [(&str, &[&str]); 6] = [
     ("tablature", &["tablature.tab", "tablature.json"]),
 ];
 
-/// Schémas des outils renvoyés par `tools/list`.
 pub fn definitions() -> Vec<Value> {
     vec![
         json!({
@@ -191,7 +183,6 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-/// Noms d'outils connus, dans l'ordre desservi par `tools/list`.
 pub const NAMES: [&str; 11] = [
     "chapters_list",
     "generate",
@@ -206,9 +197,6 @@ pub const NAMES: [&str; 11] = [
     "export",
 ];
 
-/// Exécute un `tools/call`. Les erreurs d'outil deviennent un résultat
-/// `isError`, seuls le contrat de l'appel et l'existence de l'outil sont des
-/// erreurs JSON-RPC.
 pub fn call(params: Option<&Value>, workspace: &Workspace) -> Result<Value, RpcError> {
     let params = params.and_then(Value::as_object).ok_or_else(|| {
         RpcError::invalid_params("params objet attendu avec les champs name et arguments")
@@ -266,7 +254,6 @@ fn is_url(source: &str) -> bool {
     source.starts_with("http://") || source.starts_with("https://")
 }
 
-/// `chapters_list` : chapitres d'une URL, sortie JSON du CLI.
 fn chapters_list(args: &Arguments, _workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["url"])?;
     let url = required_string(args, "url")?;
@@ -283,7 +270,6 @@ fn chapters_list(args: &Arguments, _workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// `generate` : génération complète, résumé du manifeste.
 fn generate(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["source", "out", "tuning", "chapter", "fingering"])?;
     let source = required_string(args, "source")?;
@@ -300,7 +286,6 @@ fn generate(args: &Arguments, workspace: &Workspace) -> Result<Value> {
         }
     }
     let out_dir = workspace.resolve_output_dir(&out)?;
-    // Une source locale doit rester dans l'espace de travail, une URL passe.
     let source_arg: OsString = if is_url(&source) {
         source.clone().into()
     } else {
@@ -317,7 +302,6 @@ fn generate(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     manifest_summary(&out_dir)
 }
 
-/// `rerender` : recalcule une génération, résumé du manifeste.
 fn rerender(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir", "tuning", "fingering", "observations"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -341,7 +325,6 @@ fn rerender(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     manifest_summary(&dir)
 }
 
-/// `render_tab` : régénère les sorties depuis `tablature.json`.
 fn render_tab(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -353,7 +336,6 @@ fn render_tab(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     manifest_summary(&dir)
 }
 
-/// `export` : chemins des exports présents.
 fn export(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     reject_unknown(args, &["dir", "format"])?;
     let dir = workspace.resolve_dir(&required_string(args, "dir")?)?;
@@ -388,7 +370,6 @@ fn export(args: &Arguments, workspace: &Workspace) -> Result<Value> {
     }))
 }
 
-/// Résumé stable du manifeste, avec les chemins absolus des fichiers présents.
 fn manifest_summary(dir: &Path) -> Result<Value> {
     let file = dir.join(document::MANIFEST);
     let data = std::fs::read(&file)

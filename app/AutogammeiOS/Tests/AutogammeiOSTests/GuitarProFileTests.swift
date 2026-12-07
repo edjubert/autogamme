@@ -22,7 +22,6 @@ final class GuitarProFileTests: XCTestCase {
 
         XCTAssertEqual(file.url.lastPathComponent, "expected_tablature.gp5")
         XCTAssertGreaterThan(file.data.count, 1000)
-        // En-tête du format GP5 : « FICHIER GUITAR PRO v5.10 ».
         let entete = String(decoding: file.data.prefix(24), as: UTF8.self)
         XCTAssertTrue(entete.contains("FICHIER GUITAR PRO"), entete)
     }
@@ -79,8 +78,6 @@ final class GuitarProFileTests: XCTestCase {
         let opened = try XCTUnwrap(opener.file)
         XCTAssertNil(opener.error)
 
-        // `onOpenURL` et `application(_:open:)` livrent la même URL : la
-        // deuxième livraison ne rouvre pas le fichier.
         opener.open(valid)
         XCTAssertEqual(opener.file?.id, opened.id)
 
@@ -91,10 +88,6 @@ final class GuitarProFileTests: XCTestCase {
 
     func testFormatsAreDeclaredForFilesAndAirDrop() throws {
         for ext in GuitarProFormat.extensions {
-            // LaunchServices peut résoudre l'extension vers le type d'une autre
-            // app, ou d'une ancienne installation. Ce qui compte ici est que le
-            // système connaisse l'extension, puis que l'app déclare ses propres
-            // identifiants dans Info.plist (vérifié plus bas).
             XCTAssertNotNil(UTType(filenameExtension: ext), ext)
         }
 

@@ -2,10 +2,8 @@ import AppKit
 import XCTest
 @testable import Autogamme
 
-/// Export Guitar Pro 5 : nom de fichier proposé, arguments passés au CLI et
-/// sortie du panneau d'enregistrement.
 final class GuitarProExportTests: XCTestCase {
-    // MARK: - Nom de fichier
+    // MARK: - File name
 
     func testDefaultFileNameKeepsAPlainTitle() {
         XCTAssertEqual(GuitarProExport.defaultFileName(for: "Koyunbaba"), "Koyunbaba.gp5")
@@ -45,13 +43,12 @@ final class GuitarProExportTests: XCTestCase {
         ])
     }
 
-    // MARK: - Panneau d'enregistrement
+    // MARK: - Save panel
 
     func testCancelledPanelProducesNoDestination() {
         let url = URL(fileURLWithPath: "/Users/moi/Musique/Koyunbaba.gp5")
         XCTAssertNil(GuitarProExport.destination(for: .cancel, url: url))
         XCTAssertNil(GuitarProExport.destination(for: .cancel, url: nil))
-        // Une validation sans URL ne produit rien non plus.
         XCTAssertNil(GuitarProExport.destination(for: .OK, url: nil))
     }
 
@@ -59,7 +56,6 @@ final class GuitarProExportTests: XCTestCase {
         let chosen = URL(fileURLWithPath: "/Users/moi/Musique/Koyunbaba.gp5")
         XCTAssertEqual(GuitarProExport.destination(for: .OK, url: chosen), chosen)
 
-        // Extension omise ou remplacée : le fichier reste un .gp5.
         let withoutExtension = URL(fileURLWithPath: "/Users/moi/Musique/Koyunbaba")
         XCTAssertEqual(
             GuitarProExport.destination(for: .OK, url: withoutExtension)?.lastPathComponent,
@@ -74,7 +70,7 @@ final class GuitarProExportTests: XCTestCase {
         XCTAssertEqual(GuitarProExport.destination(for: .OK, url: upperCased), upperCased)
     }
 
-    // MARK: - Appel du CLI
+    // MARK: - CLI call
 
     func testExportWritesTheFileThroughTheEngine() async throws {
         let generation = try makeGenerationDirectory()
@@ -102,7 +98,6 @@ final class GuitarProExportTests: XCTestCase {
         XCTAssertEqual(written, destination)
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "GP5-fichier")
 
-        // Les arguments partent dans l'ordre attendu par le CLI.
         let arguments = try String(contentsOf: engine.log, encoding: .utf8)
             .split(whereSeparator: \.isNewline)
             .map(String.init)
@@ -127,7 +122,7 @@ final class GuitarProExportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
-    // MARK: - Outils
+    // MARK: - Helpers
 
     private func makeTemporaryRoot() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -161,7 +156,6 @@ final class GuitarProExportTests: XCTestCase {
         return directory
     }
 
-    /// Faux CLI : journalise ses arguments puis exécute `body`.
     private func makeFakeEngine(body: String) throws -> (url: URL, log: URL) {
         let folder = try makeTemporaryRoot()
         let log = folder.appendingPathComponent("args.txt")

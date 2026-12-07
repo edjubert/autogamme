@@ -1,10 +1,4 @@
 #!/bin/bash
-# Build + lancement de l'app depuis le terminal, sans Xcode.
-#
-# Usage :
-#   ./scripts/run.sh              build release, remplace l'instance en cours, ouvre l'app
-#   ./scripts/run.sh --console    build et exécution au premier plan (logs dans le terminal, Ctrl-C pour quitter)
-#   ./scripts/run.sh --debug      build debug (plus rapide) au lieu de release
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

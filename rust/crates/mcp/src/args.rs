@@ -1,15 +1,9 @@
-//! Extraction des arguments d'un appel `tools/call`.
-//!
-//! Les clients MCP envoient parfois un entier en flottant ou en chaîne : les
-//! conversions restent tolérantes, les noms inconnus sont refusés pour éviter
-//! les fautes de frappe silencieuses.
 
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
 
 pub type Arguments = Map<String, Value>;
 
-/// Refuse un argument qui n'est pas dans le schéma de l'outil.
 pub fn reject_unknown(args: &Arguments, allowed: &[&str]) -> Result<()> {
     let mut unknown: Vec<&str> = args
         .keys()

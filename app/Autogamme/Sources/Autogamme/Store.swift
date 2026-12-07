@@ -2,6 +2,8 @@ import AutogammeCore
 import Combine
 import Foundation
 
+/// App state: generations, tunings, settings, chapter selection, and the
+/// engine path. Persists under `~/Library/Application Support/Autogamme`.
 @MainActor
 final class Store: ObservableObject {
     @Published private(set) var generations: [Generation] = []
@@ -19,7 +21,6 @@ final class Store: ObservableObject {
     }
     @Published private(set) var chapters: [Chapter] = []
     @Published private(set) var isLoadingChapters = false
-    /// Chapitres retenus pour la prochaine génération.
     @Published var chapterSelection = ChapterSelection()
     @Published private(set) var isGenerating = false
     @Published private(set) var generationProgress: GenerationProgress?
@@ -35,13 +36,10 @@ final class Store: ObservableObject {
     private let settingsURL: URL
     private var filesToPreserve: Set<URL> = []
 
-    /// Racine des données de l'app.
     nonisolated static func defaultRoot() -> URL {
         rootDirectory(in: URL.applicationSupportDirectory)
     }
 
-    /// Calcule la racine sous `support`. Reprend l'ancien dossier `auto_sheet`
-    /// s'il existe et que le nouveau n'a pas encore été créé.
     nonisolated static func rootDirectory(
         in support: URL,
         fileManager: FileManager = .default
@@ -65,15 +63,12 @@ final class Store: ObservableObject {
         load()
     }
 
-    /// Cherche le CLI depuis le dossier courant et depuis l'exécutable de l'app.
     private static func findEnginePath() -> String {
         let workingDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let appDirectory = Bundle.main.executableURL?.deletingLastPathComponent()
-        // Le CLI Rust est préféré au moteur Python quand il est compilé.
         let relativeCandidates = [
             "rust/target/release/autogamme",
             "rust/target/debug/autogamme",
-            ".venv311/bin/autogamme",
         ]
         for start in [workingDirectory, appDirectory].compactMap({ $0 }) {
             var dir = start.standardizedFileURL
@@ -85,8 +80,6 @@ final class Store: ObservableObject {
                     }
                 }
                 let parent = dir.deletingLastPathComponent()
-                // deletingLastPathComponent() sur "/" renvoie "/.." : on compare
-                // les longueurs pour garantir la terminaison.
                 guard parent.path.count < dir.path.count else { break }
                 dir = parent
             }
@@ -106,13 +99,10 @@ final class Store: ObservableObject {
         generationsDir(for: generation.dirName).appendingPathComponent(name)
     }
 
-    /// Dossier d'une génération : manifeste et fichiers partagés avec l'iPhone.
     func directory(_ generation: Generation) -> URL {
         generationsDir(for: generation.dirName)
     }
 
-    /// Moteur CLI à appeler : chemin des réglages, sinon celui détecté au
-    /// lancement pour les exports et les regénérations ponctuelles.
     var engineExecutablePath: String {
         settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
     }
@@ -126,7 +116,6 @@ final class Store: ObservableObject {
         if let data = read(historyURL) {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            // Prend aussi en charge les historiques à dates JSON numériques.
             let history = (try? decoder.decode([Generation].self, from: data))
                 ?? (try? JSONDecoder().decode([Generation].self, from: data))
             if let history {
@@ -152,9 +141,8 @@ final class Store: ObservableObject {
         }
         if let decoded: Settings = loadJSON(settingsURL) {
             settings = decoded
-            // Un chemin enregistré avant le renommage pointe vers un binaire
-            // qui n'existe plus : on le laisse se recalculer juste après.
-            if settings.enginePath.contains("auto_sheet") || settings.enginePath.contains("auto-sheet") {
+            if settings.enginePath.contains("auto_sheet")
+                || settings.enginePath.contains("auto-sheet") {
                 settings.enginePath = ""
             }
         }
@@ -201,7 +189,6 @@ final class Store: ObservableObject {
             do {
                 try FileManager.default.copyItem(at: url, to: backup)
             } catch let error as CocoaError where Self.isMissingFile(error) {
-                // Le fichier a été retiré depuis sa lecture.
             }
             filesToPreserve.remove(url)
         }
@@ -230,16 +217,12 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Dossier de cache des vignettes de l'URL saisie.
     var thumbnailsDirectory: URL {
         EngineBridge.thumbnailsDirectory(
             for: searchSource.trimmingCharacters(in: .whitespacesAndNewlines), root: rootDir
         )
     }
 
-    /// Liste les chapitres de l'URL saisie, vignettes comprises. Un échec
-    /// laisse la liste vide et un message discret : la génération du morceau
-    /// entier reste disponible.
     func loadChapters() async {
         let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, !isLoadingChapters else { return }
@@ -255,21 +238,16 @@ final class Store: ObservableObject {
         let loaded = await EngineBridge.chapters(
             enginePath: enginePath, url: source, thumbnailsDir: thumbnailsDir
         )
-        // L'URL a pu changer pendant l'appel : la liste ne la concernerait plus.
         guard searchSource.trimmingCharacters(in: .whitespacesAndNewlines) == source else { return }
         chapters = loaded
         chapterSelection.restrict(to: loaded.map(\.index))
     }
 
-    /// Oublie les chapitres quand l'URL de recherche change.
     private func resetChapters() {
         chapters = []
         chapterSelection = ChapterSelection()
     }
 
-    /// Transcrit les chapitres demandés un par un, chacun dans son dossier et
-    /// avec son titre. `nil` désigne la vidéo entière. Un chapitre en échec
-    /// n'arrête pas les suivants : les erreurs sont résumées à la fin.
     func generate(chapters selection: [Int?]) async {
         let source = searchSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, !isGenerating, !selection.isEmpty else { return }
@@ -313,7 +291,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Libellé d'un chapitre dans les messages d'erreur.
     private func label(for chapter: Int?) -> String {
         guard let chapter else { return "Tout le morceau" }
         let title = chapters.first { $0.index == chapter }?.title
@@ -321,7 +298,6 @@ final class Store: ObservableObject {
         return "Chapitre \(chapter) (\(title))"
     }
 
-    /// Génère un chapitre dans son propre dossier, puis vérifie le manifeste.
     private func generateOne(source: String, chapter: Int?) async throws -> Generation {
         let id = UUID()
         let outDir = generationsDir(for: id.uuidString)
@@ -347,7 +323,6 @@ final class Store: ObservableObject {
             do {
                 try FileManager.default.removeItem(at: outDir)
             } catch let error as CocoaError where Self.isMissingFile(error) {
-                // Le moteur a déjà supprimé le dossier.
             } catch {
                 reportStorageError("Impossible de supprimer les fichiers partiels. \(error.localizedDescription)")
             }
@@ -355,9 +330,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Relit les manifestes depuis le disque : les rerenders externes (Python
-    /// ou Rust) modifient les fichiers sans passer par l'app, et le manifeste
-    /// stocké dans l'historique deviendrait obsolète (grille, cellMs, tabJson).
     func refreshManifests() {
         var updated = generations
         var changed = false
@@ -382,7 +354,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Rafraîchit le manifeste d'une génération précise.
     func refreshManifest(id: UUID) {
         guard let index = generations.firstIndex(where: { $0.id == id }) else { return }
         let directory = generationsDir(for: generations[index].dirName)
@@ -438,7 +409,6 @@ final class Store: ObservableObject {
         updateGeneration(id) { $0.tuningId = tuningId }
     }
 
-    /// Charge le document de tablature éditable d'une génération.
     func tabDocument(for generation: Generation) -> TabDocument? {
         guard let name = generation.manifest.files.tabJson else { return nil }
         let url = generationsDir(for: generation.dirName).appendingPathComponent(name)
@@ -446,7 +416,6 @@ final class Store: ObservableObject {
         return try? JSONDecoder().decode(TabDocument.self, from: data)
     }
 
-    /// Enregistre le document édité puis régénère tablature, PDF et MIDI.
     func saveTabDocument(_ document: TabDocument, for id: UUID) async {
         guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
         isRerendering = true
@@ -466,8 +435,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Relance la transcription complète depuis l'audio conservé dans la
-    /// génération (ou depuis la source), en gardant le titre.
     func regenerateGeneration(id: UUID) async {
         guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
         isRerendering = true
@@ -492,8 +459,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Recalcule tablature, partition, rendus et MIDI de lecture avec
-    /// l'accordage courant de la génération, sans re-transcrire l'audio.
     func rerenderGeneration(id: UUID) async {
         guard let generation = generations.first(where: { $0.id == id }), !isRerendering else { return }
         isRerendering = true
@@ -524,7 +489,6 @@ final class Store: ObservableObject {
     }
 
     @discardableResult
-    /// Modifie un accordage existant, en conservant son identifiant.
     func updateTuning(id: String, name: String, pitches: [Int]) {
         guard let index = tunings.firstIndex(where: { $0.id == id }) else { return }
         var updated = tunings
@@ -537,8 +501,6 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Supprime un accordage personnalisé ; les morceaux associés repassent en
-    /// accordage classique. L'accordage classique n'est jamais supprimable.
     func deleteTuning(id: String) {
         guard id != Tunings.standard.id else { return }
         let affected = generations.filter { $0.tuningId == id }

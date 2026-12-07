@@ -1,7 +1,6 @@
 import AutogammeCore
 import SwiftUI
 
-/// Ce que la vue détail montre sous la barre de lecture.
 enum ScoreDisplayMode: String, CaseIterable, Identifiable {
     case partition = "Partition"
     case tablature = "Tablature"
@@ -10,12 +9,6 @@ enum ScoreDisplayMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Détail d'un morceau : titre, lecture audio/MIDI, partition et tablature.
-///
-/// La tablature est rendue nativement depuis `tablature.json`, donc elle se
-/// redécoupe selon la largeur de la fenêtre au lieu d'être une page A4 réduite.
-/// Le mode « Les deux » place les deux vues côte à côte en paysage et l'une
-/// sous l'autre en portrait.
 struct ScoreDetailView: View {
     let score: ImportedScore
 
@@ -49,7 +42,7 @@ struct ScoreDetailView: View {
         }
     }
 
-    // MARK: - Contenu
+    // MARK: - Contents
 
     @ViewBuilder
     private func content(size: CGSize, landscape: Bool) -> some View {
@@ -118,7 +111,7 @@ struct ScoreDetailView: View {
         ContentUnavailableView(title, systemImage: "doc.questionmark", description: Text(description))
     }
 
-    // MARK: - Barre de lecture
+    // MARK: - Playback bar
 
     private func header(landscape: Bool) -> some View {
         VStack(spacing: landscape ? 6 : 10) {
@@ -167,7 +160,6 @@ struct ScoreDetailView: View {
                     .foregroundStyle(.secondary)
                 }
 
-                // En paysage la place manque : la source passe dans un menu.
                 if landscape {
                     sourceMenu
                 }

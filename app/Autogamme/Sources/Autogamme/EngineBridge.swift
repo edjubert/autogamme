@@ -26,9 +26,7 @@ enum EngineError: LocalizedError {
     }
 }
 
-/// Pont vers le CLI Python autogamme, appelé en sous-processus.
 enum EngineBridge {
-    /// Génère une nouvelle transcription, avec l'accordage demandé si fourni.
     static func generate(
         enginePath: String,
         source: String,
@@ -49,8 +47,6 @@ enum EngineBridge {
         try await run(enginePath: enginePath, arguments: arguments)
     }
 
-    /// Recalcule tablature, partition et MIDI de lecture avec un nouvel accordage,
-    /// sans re-télécharger ni re-transcrire.
     static func rerender(
         enginePath: String,
         directory: URL,
@@ -61,12 +57,10 @@ enum EngineBridge {
         try await run(enginePath: enginePath, arguments: arguments)
     }
 
-    /// Régénère tablature, PDF et MIDI de lecture depuis tablature.json.
     static func renderTab(enginePath: String, directory: URL) async throws {
         try await run(enginePath: enginePath, arguments: ["--render-tab", directory.path])
     }
 
-    /// Archive `.autogamme` d'une génération, pour le partage natif.
     static func bundle(enginePath: String, directory: URL, out: URL) async throws {
         try await run(
             enginePath: enginePath,
@@ -74,9 +68,6 @@ enum EngineBridge {
         )
     }
 
-    /// Écrit un fichier Guitar Pro 5 lisible depuis tablature.json et
-    /// manifest.json. Le CLI imprime le chemin écrit, que l'appelant connaît
-    /// déjà : c'est `destination`.
     static func exportGuitarPro(enginePath: String, directory: URL, destination: URL) async throws {
         try await run(
             enginePath: enginePath,
@@ -84,10 +75,6 @@ enum EngineBridge {
         )
     }
 
-    /// Liste les chapitres d'une URL via `--chapters --thumbnails`, avec le
-    /// chemin des vignettes JPEG écrites dans `thumbnailsDir`. Toute erreur de
-    /// lancement, de sortie ou de décodage donne une liste vide : l'appelant
-    /// garde alors le comportement « tout le morceau ».
     static func chapters(enginePath: String, url: String, thumbnailsDir: URL) async -> [Chapter] {
         do {
             let data = try await capture(
@@ -100,16 +87,11 @@ enum EngineBridge {
         }
     }
 
-    /// Dossier de cache des vignettes d'une URL, sous le dossier de données de
-    /// l'app : une empreinte stable par URL pour réutiliser les JPEG d'une
-    /// ouverture de la feuille à l'autre.
     static func thumbnailsDirectory(for source: String, root: URL) -> URL {
         root.appendingPathComponent("thumbnails", isDirectory: true)
             .appendingPathComponent(urlHash(source), isDirectory: true)
     }
 
-    /// Empreinte FNV-1a 64 bits de l'URL. `hashValue` change à chaque
-    /// lancement : le nom du dossier de cache doit survivre aux redémarrages.
     static func urlHash(_ source: String) -> String {
         var value: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in source.utf8 {
@@ -133,8 +115,6 @@ enum EngineBridge {
         }
     }
 
-    /// Comme `run`, mais retourne la sortie standard brute au lieu de la mêler
-    /// aux erreurs : `--chapters` écrit du JSON qui doit rester intact.
     private static func capture(enginePath: String, arguments: [String]) async throws -> Data {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -181,7 +161,6 @@ enum EngineBridge {
             throw EngineError.launchFailed(error)
         }
 
-        // Il faut vider le pipe pendant l'exécution pour éviter de bloquer le moteur.
         let tailLimit = 16 * 1024
         var tail = Data()
         do {
@@ -214,8 +193,6 @@ enum EngineBridge {
             try? pipe.fileHandleForWriting.close()
         }
         process.standardOutput = pipe
-        // La sortie standard est décodée telle quelle : les diagnostics partent
-        // vers le vide plutôt que de se mêler au JSON.
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()

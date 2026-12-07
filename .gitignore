@@ -1,8 +1,3 @@
-__pycache__/
-*.pyc
-.venv*/
-*.egg-info/
-.pytest_cache/
 output/
 app/Autogamme/.build/
 .DS_Store

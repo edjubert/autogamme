@@ -4,22 +4,16 @@ import SwiftUI
 @MainActor
 struct TunerView: View {
     @EnvironmentObject var store: Store
-    /// Volontairement non observé ici : seules les sous-vues de lecture
-    /// observent le détecteur, pour ne pas re-rendre le formulaire à chaque
-    /// mise à jour audio (sinon la saisie des champs est interrompue).
     @State private var detector = PitchDetector()
     @State private var selectedTuningId: String = Tunings.standard.id
 
-    // Formulaire d'accordage personnalisé
     @State private var newName = ""
     @State private var newPitches: [String] = Tunings.standard.stringPitches.map(NoteName.name)
     @State private var formError = ""
-    /// Accordage en cours de modification (nil = création).
     @State private var editingTuningId: String?
     @State private var showAddForm = false
     @StateObject private var notePlayer = NotePlayer()
 
-    /// Accordage retenu par le picker, accordage classique en repli.
     private var selectedTuning: Tuning {
         store.tuning(id: selectedTuningId)
     }
@@ -102,7 +96,6 @@ struct TunerView: View {
             detector.stop()
             notePlayer.stop()
         }
-        // Tracked pitches snap to the strings of the displayed tuning.
         .onChange(of: selectedTuning) { _, tuning in
             detector.setTuning(tuning)
             notePlayer.stop()
@@ -146,15 +139,12 @@ struct TunerView: View {
     }
 }
 
-/// Jauge + note + fréquence : seule cette vue observe le détecteur en continu.
 private struct TunerReadingView: View {
     @ObservedObject var detector: PitchDetector
 
     var body: some View {
         let reading = detector.reading
         VStack(spacing: 24) {
-            // « Écoute… » remplace la note tant qu'aucune hauteur stable n'est
-            // suivie : silence, bruit, ou corde qui s'éteint.
             if let name = reading.noteName {
                 Text(name)
                     .font(.system(size: 72, weight: .bold, design: .rounded))
@@ -189,7 +179,6 @@ private struct TunerReadingView: View {
     }
 }
 
-/// Une ligne d'accordage ; n'observe le détecteur que pour la corde en cours.
 private struct TuningRowView: View {
     let tuning: Tuning
     let selected: Bool
@@ -225,7 +214,6 @@ private struct TuningRowView: View {
                 }
                 HStack(spacing: 4) {
                     ForEach(Array(tuning.stringPitches.enumerated()), id: \.offset) { index, pitch in
-                        // La corde entendue vient du suivi, pas d'un arrondi local.
                         let current = selected && detector.reading.string == index
                         Text(NoteName.name(from: pitch))
                             .font(.caption)

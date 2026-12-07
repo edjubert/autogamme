@@ -1,16 +1,5 @@
-// Contrôle hors écran du visualiseur Guitar Pro.
-//
-// Compilé et lancé par scripts/verifier_guitarpro.sh avec les sources réelles de
-// l'app (GuitarProViewer.swift). Il charge un fichier Guitar Pro par le même
-// WKURLSchemeHandler que l'app, dans une WKWebView hors écran, puis vérifie :
-//
-// - que la page alphaTab se charge et signale un morceau (titre, mesures) ;
-// - que le rendu (portées + tablature) se termine et qu'une capture est écrite ;
-// - que la soundfont est prête et que la lecture avance réellement ;
-// - pour le GP5 de référence du spike, que les notes relues sont identiques au
-//   document d'entrée.
-//
-// Usage : scripts/verifier_guitarpro.sh [fichier.gp3|gp4|gp5|gpx|gp7]
+// Off-screen check for the Guitar Pro viewer: render a file in a WKWebView,
+// compare the notes with the reference document, and write a capture.
 
 import AppKit
 import Foundation
@@ -19,7 +8,7 @@ import WebKit
 let racine = URL(fileURLWithPath: ProcessInfo.processInfo.environment["AUTOGAMME_ROOT"] ?? FileManager.default.currentDirectoryPath)
 let argument = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ""
 let partition = argument.isEmpty
-    ? racine.appendingPathComponent("spikes/gp/web/assets/expected_tablature.gp5")
+    ? racine.appendingPathComponent("app/AutogammeiOS/Resources/Fixtures/expected_tablature.gp5")
     : URL(fileURLWithPath: argument).standardizedFileURL
 let reference = racine.appendingPathComponent("rust/fixtures/expected_tablature.json")
 let capture = URL(fileURLWithPath: "/tmp/autogamme-visualiseur.png")
@@ -30,8 +19,6 @@ struct NoteAttendue: Equatable {
     let fret: Int
 }
 
-/// Notes du document de référence du spike, cordes numérotées depuis la plus
-/// grave comme alphaTab.
 func notesAttendues() -> [NoteAttendue] {
     guard let donnees = try? Data(contentsOf: reference),
           let objet = try? JSONSerialization.jsonObject(with: donnees) as? [String: Any],
@@ -107,7 +94,6 @@ final class Controleur: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
                     self.echouer("erreur dans la page : \(message)")
                     return
                 }
-                // La soundfont arrive parfois après le rendu : on attend les deux.
                 guard etat["chargement"] as? String == "Chargé",
                       etat["rendu"] as? Bool == true,
                       etat["lecteur"] as? Bool == true

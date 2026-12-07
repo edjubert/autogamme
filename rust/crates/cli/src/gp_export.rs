@@ -1,8 +1,3 @@
-//! Export d'une génération (`tablature.json` + `manifest.json`) en Guitar Pro 5.
-//!
-//! Le `.gp5` est écrit avec le crate `guitarpro` vendorisé (correctif
-//! int-size-string), puis relu avec le même crate : un écart entre le document et
-//! la relecture fait échouer l'export au lieu de produire un fichier faux.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -23,25 +18,18 @@ use guitarpro::{Beat, Measure, MeasureHeader, Note, TimeSignature, Voice};
 
 use crate::gp;
 
-/// Version Guitar Pro écrite : 5.1.0.
 const GP5_VERSION: (u8, u8, u8) = (5, 1, 0);
 
-/// Frettes déclarées dans la piste.
 const FRET_COUNT: u8 = MAX_FRET as u8;
 
-/// Programme MIDI « guitare classique » (0-indexé), comme le moteur autogamme.
 const GUITAR_PROGRAM: i32 = 24;
 
-/// Nombre de cordes du moteur, de la plus grave à la plus aiguë.
 const STRING_COUNT: usize = 6;
 
-/// Hauteur MIDI maximale, borne de l'octet écrit dans `Track::strings`.
 const MAX_PITCH: i32 = 127;
 
-/// Durée d'une case (double croche) en ticks Guitar Pro.
 const CELL_TICKS: i64 = DURATION_QUARTER_TIME / CELLS_PER_BEAT;
 
-/// Ce que l'export a écrit, confirmé par la relecture du fichier produit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GpExport {
     pub path: PathBuf,
@@ -51,7 +39,6 @@ pub struct GpExport {
     pub tuning: Tuning,
 }
 
-/// Une note relue dans le fichier, replacée sur la grille du document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetrievedNote {
     pub cell: i64,
@@ -60,7 +47,6 @@ pub struct RetrievedNote {
     pub harmonic: bool,
 }
 
-/// Relecture d'un `.gp5` : ce que le fichier contient réellement.
 #[derive(Debug, Clone, PartialEq)]
 struct RoundTrip {
     tuning: Tuning,
@@ -70,8 +56,6 @@ struct RoundTrip {
     notes: Vec<RetrievedNote>,
 }
 
-/// Écrit la génération `directory` en `.gp5` dans `output`, puis vérifie le
-/// fichier produit.
 pub fn export(directory: &Path, output: &Path) -> Result<GpExport> {
     if !directory.is_dir() {
         bail!(
@@ -89,8 +73,6 @@ pub fn export(directory: &Path, output: &Path) -> Result<GpExport> {
     let bytes = song
         .write(GP5_VERSION, None)
         .context("sérialisation Guitar Pro 5")?;
-    // La vérification précède l'écriture : un fichier faux n'atteint jamais le
-    // disque.
     let trip = read_back(&bytes, cells_per_bar(&document))?;
     check(&document, tempo, &trip)?;
     write_file(output, &bytes)?;
@@ -104,7 +86,6 @@ pub fn export(directory: &Path, output: &Path) -> Result<GpExport> {
     })
 }
 
-/// Lit et contrôle le document éditable d'une génération.
 fn read_document(directory: &Path) -> Result<TabDocument> {
     let path = directory.join("tablature.json");
     let raw = fs::read(&path).with_context(|| {
@@ -119,7 +100,6 @@ fn read_document(directory: &Path) -> Result<TabDocument> {
     Ok(document)
 }
 
-/// Refuse un document que le format Guitar Pro ne peut pas représenter.
 fn validate(document: &TabDocument, path: &Path) -> Result<()> {
     if document.tuning.len() != STRING_COUNT {
         bail!(
@@ -157,8 +137,6 @@ fn validate(document: &TabDocument, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Le manifeste n'est qu'une source de titre et de tempo : absent ou illisible,
-/// l'export continue avec les valeurs de repli.
 fn read_manifest(directory: &Path) -> Option<Manifest> {
     let raw = fs::read(directory.join("manifest.json")).ok()?;
     serde_json::from_slice(&raw).ok()
@@ -177,7 +155,6 @@ fn title_for(directory: &Path, manifest: Option<&Manifest>) -> String {
         .unwrap_or_else(|| "autogamme".to_owned())
 }
 
-/// Tempo du manifeste, puis de la durée de case, puis 120 BPM.
 fn tempo_for(document: &TabDocument, manifest: Option<&Manifest>) -> i16 {
     let bpm = manifest
         .and_then(|manifest| manifest.bpm)
@@ -194,7 +171,6 @@ fn tempo_for(document: &TabDocument, manifest: Option<&Manifest>) -> i16 {
     bpm.round().clamp(1.0, f64::from(i16::MAX)) as i16
 }
 
-/// Refuse une sortie qui ne serait pas un `.gp5``.
 fn check_output(output: &Path) -> Result<()> {
     let extension = output
         .extension()
@@ -222,7 +198,6 @@ fn write_file(output: &Path, bytes: &[u8]) -> Result<()> {
     fs::write(output, bytes).with_context(|| format!("écriture de {}", output.display()))
 }
 
-/// Nombre de doubles croches d'une mesure.
 fn cells_per_bar(document: &TabDocument) -> i64 {
     i64::from(beats_per_bar(document)) * CELLS_PER_BEAT
 }
@@ -234,7 +209,6 @@ fn beats_per_bar(document: &TabDocument) -> u8 {
         .clamp(1, 16)
 }
 
-/// Mesures couvertes par les notes : 16 cases pour une mesure 4/4.
 fn bar_count(document: &TabDocument) -> i64 {
     let cells = cells_per_bar(document);
     let used = document
@@ -246,7 +220,6 @@ fn bar_count(document: &TabDocument) -> i64 {
     ((used + cells - 1) / cells).max(1)
 }
 
-/// Notes groupées par case absolue, dans l'ordre du document.
 fn notes_by_cell(document: &TabDocument) -> BTreeMap<i64, Vec<&TabDocumentNote>> {
     let mut map: BTreeMap<i64, Vec<&TabDocumentNote>> = BTreeMap::new();
     for note in &document.notes {
@@ -255,7 +228,6 @@ fn notes_by_cell(document: &TabDocument) -> BTreeMap<i64, Vec<&TabDocumentNote>>
     map
 }
 
-/// Construit l'arbre `Song` du crate depuis le document éditable.
 fn build_song(document: &TabDocument, title: &str, tempo: i16) -> Song {
     let cells = cells_per_bar(document);
     let measure_ticks = cells * CELL_TICKS;
@@ -297,8 +269,6 @@ fn build_song(document: &TabDocument, title: &str, tempo: i16) -> Song {
         };
         for cell_in_bar in 0..cells {
             let cell = bar * cells + cell_in_bar;
-            // Une case par temps de durée 1/16 : la grille du document est
-            // uniforme, les silences sont des temps sans note.
             voice.beats.push(Beat {
                 notes: by_cell
                     .get(&cell)
@@ -330,8 +300,6 @@ fn signature(beats: u8) -> TimeSignature {
             value: 4,
             ..Duration::default()
         },
-        // GP5 lit et écrit toujours quatre octets de beams, quelle que soit la
-        // métrique : une liste plus courte décalerait tout le reste du fichier.
         beams: TimeSignature::default().beams,
     }
 }
@@ -346,7 +314,6 @@ fn sixteenth() -> Duration {
 fn gp_note(note: &TabDocumentNote) -> Note {
     Note {
         value: note.fret as i16,
-        // Guitar Pro numérote les cordes de 1 (la plus aiguë) à 6 (la plus grave).
         string: STRING_COUNT as i8 - note.string as i8,
         kind: NoteType::Normal,
         effect: if note.harmonic {
@@ -364,7 +331,6 @@ fn gp_note(note: &TabDocumentNote) -> Note {
     }
 }
 
-/// `tuning` va de la corde grave à l'aiguë, `Track::strings` de l'aiguë à la grave.
 fn strings_from_tuning(tuning: &[i32]) -> Vec<(i8, i8)> {
     tuning
         .iter()
@@ -374,7 +340,6 @@ fn strings_from_tuning(tuning: &[i32]) -> Vec<(i8, i8)> {
         .collect()
 }
 
-/// Relit les octets produits et reconstruit notes, accordage et métadonnées.
 fn read_back(bytes: &[u8], cells: i64) -> Result<RoundTrip> {
     let mut song = Song::default();
     song.read_gp5(bytes).context("relecture Guitar Pro 5")?;
@@ -420,7 +385,6 @@ fn read_back(bytes: &[u8], cells: i64) -> Result<RoundTrip> {
     })
 }
 
-/// Confronte la relecture au document d'origine et refuse tout écart.
 fn check(document: &TabDocument, tempo: i16, trip: &RoundTrip) -> Result<()> {
     let mut tuning = STANDARD_TUNING;
     for (slot, pitch) in tuning.iter_mut().zip(document.tuning.iter()) {
@@ -501,7 +465,6 @@ fn check(document: &TabDocument, tempo: i16, trip: &RoundTrip) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// Document de test : accord, harmonique et métrique 3/4.
     const DOCUMENT: &str = r#"{
         "tuning": [38, 45, 50, 55, 59, 64],
         "beatsPerBar": 3,
@@ -514,7 +477,6 @@ mod tests {
         ]
     }"#;
 
-    /// Même document sans durée de case : le tempo doit tomber sur 120 BPM.
     const DOCUMENT_SANS_TEMPO: &str = r#"{
         "tuning": [40, 45, 50, 55, 59, 64],
         "notes": [{"cell": 0, "string": 0, "fret": 2}]
@@ -553,7 +515,6 @@ mod tests {
         assert_eq!(written.tempo, 100);
         assert_eq!(written.tuning, [40, 45, 50, 55, 59, 64]);
 
-        // Relecture indépendante du fichier produit, avec le même crate.
         let bytes = fs::read(&out).expect("fichier écrit");
         assert!(
             String::from_utf8_lossy(&bytes[..31]).contains("FICHIER GUITAR PRO v5"),
@@ -633,7 +594,6 @@ mod tests {
         let written = export(directory.path(), &out).expect("export sans tempo");
         assert_eq!(written.tempo, 120);
         assert_eq!(written.note_count, 1);
-        // Sans manifeste, le titre vient du nom du dossier de génération.
         let mut song = Song::default();
         song.read_gp5(&fs::read(&out).unwrap()).unwrap();
         assert_eq!(

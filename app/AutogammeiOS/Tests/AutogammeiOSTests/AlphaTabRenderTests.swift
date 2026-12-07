@@ -3,9 +3,6 @@ import WebKit
 import XCTest
 @testable import AutogammeiOS
 
-/// Test d'intégration : la partition GP5 de référence est chargée dans une
-/// WKWebView par le même `WKURLSchemeHandler` que l'app, alphaTab l'importe en
-/// JavaScript, rend portées + tablature, prépare sa soundfont et joue.
 @MainActor
 final class AlphaTabRenderTests: XCTestCase {
     private var window: UIWindow!
@@ -23,7 +20,6 @@ final class AlphaTabRenderTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        // Le démontage coupe la lecture et le handler de messages.
         if let webView = bridge.coordinator?.webView,
            let coordinator = bridge.coordinator {
             AlphaTabWebView.dismantleUIView(webView, coordinator: coordinator)
@@ -54,14 +50,11 @@ final class AlphaTabRenderTests: XCTestCase {
         XCTAssertEqual(etat["rendu"] as? Bool, true)
         XCTAssertEqual(etat["chargement"] as? String, "Chargé")
 
-        // Le bouton Lecture de la feuille passe par ce pont : même chemin.
         bridge.togglePlayback()
         let avance = await attendreLecture(timeout: 15)
         let positionAtteinte = (try? await position()) ?? 0
         let diagnostic = "position \(positionAtteinte), bloqué=\(session.audioBlocked), avance=\(avance)"
         print("lecture : \(diagnostic)")
-        // Sans appui réel, iOS peut refuser de démarrer l'audio : la page doit
-        // alors annoncer son secours plutôt que de rester silencieuse.
         XCTAssertTrue(
             avance || session.audioBlocked,
             "lecture muette et sans secours annoncé : \(diagnostic)"
@@ -91,7 +84,7 @@ final class AlphaTabRenderTests: XCTestCase {
         XCTAssertFalse(session.isRendering)
     }
 
-    // MARK: - Mise en place
+    // MARK: - Layout
 
     private func attach(file: GuitarProFile) {
         let controller = UIHostingController(
@@ -112,7 +105,6 @@ final class AlphaTabRenderTests: XCTestCase {
         return GuitarProFile(url: url, data: try Data(contentsOf: url))
     }
 
-    /// Le chargement + rendu + soundfont prend quelques secondes au simulateur.
     private func attendreRendu(timeout: TimeInterval) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -133,7 +125,6 @@ final class AlphaTabRenderTests: XCTestCase {
         return false
     }
 
-    // MARK: - Lecture de la page
 
     private var etatCourant: String {
         "rendu=\(session.isRendering) lecteur=\(session.isPlayerReady) erreur=\(session.error ?? "aucune")"

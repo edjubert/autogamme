@@ -10,7 +10,7 @@ final class TabDocumentEditorTests: XCTestCase {
         )
     }
 
-    // MARK: - Saisie
+    // MARK: - Input
 
     func testSetFretCreatesANoteAndKeepsNotesSorted() {
         var editor = makeEditor()
@@ -52,7 +52,7 @@ final class TabDocumentEditorTests: XCTestCase {
         XCTAssertFalse(editor.canUndo)
     }
 
-    // MARK: - Suppression
+    // MARK: - Deletion
 
     func testRemoveNoteRemovesOnlyTheRequestedPosition() {
         var editor = makeEditor([
@@ -68,7 +68,6 @@ final class TabDocumentEditorTests: XCTestCase {
         XCTAssertFalse(editor.removeNote(cell: 0, string: 1))
     }
 
-    // MARK: - Déplacement
 
     func testMoveNoteKeepsTheFretAndMovesTheCell() {
         var editor = makeEditor([TabDocumentNote(cell: 2, string: 3, fret: 9)])
@@ -100,7 +99,7 @@ final class TabDocumentEditorTests: XCTestCase {
         XCTAssertFalse(editor.canUndo)
     }
 
-    // MARK: - Harmoniques
+    // MARK: - Harmonics
 
     func testToggleHarmonicFlipsTheFlagBothWays() {
         var editor = makeEditor([TabDocumentNote(cell: 0, string: 0, fret: 5)])
@@ -111,7 +110,6 @@ final class TabDocumentEditorTests: XCTestCase {
         XCTAssertFalse(editor.toggleHarmonic(cell: 1, string: 0))
     }
 
-    // MARK: - Annuler / rétablir
 
     func testUndoAndRedoWalkThroughTheHistory() {
         var editor = makeEditor()
@@ -168,7 +166,7 @@ final class TabDocumentEditorTests: XCTestCase {
         XCTAssertEqual(undone, TabDocumentEditor.undoDepth)
     }
 
-    // MARK: - Indicateur de modifications
+    // MARK: - Modification indicator
 
     func testUnsavedChangesFollowTheSavedBaseline() {
         var editor = makeEditor()
@@ -194,7 +192,6 @@ final class TabDocumentEditorTests: XCTestCase {
         ])
     }
 
-    // MARK: - Géométrie du système
 
     private func makeLayout(firstCell: Int = 32, scale: CGFloat = 1) -> TabSystemLayout {
         TabSystemLayout(firstCell: firstCell, cellCount: 32, cellsPerBar: 16, stringCount: 6, scale: scale)

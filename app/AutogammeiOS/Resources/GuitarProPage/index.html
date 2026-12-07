@@ -4,12 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
   <title>Autogamme · visualiseur Guitar Pro</title>
-  <!--
-    Page servie par le WKURLSchemeHandler de l'app iOS (schéma autogamme://).
-    Le moteur alphaTab, la police Bravura et la soundfont sont les actifs
-    partagés avec l'app macOS (app/Autogamme/Resources/alphaTab) : la page
-    les demande à la même origine que la partition, sans réseau.
-  -->
   <style>
     html, body { height: 100%; }
     body {
@@ -37,8 +31,8 @@
       pointer-events: none;
     }
     #attente[hidden] { display: none; }
-    /* Secours quand iOS refuse de démarrer l'audio sans geste dans la page :
-       ce bouton est un vrai appui DOM, il débloque le contexte audio. */
+    /* Fallback when iOS refuses to start audio without a gesture in the page:
+       this button is a real DOM tap, it unlocks the audio context. */
     #son {
       position: fixed;
       left: 50%;

@@ -1,14 +1,4 @@
 #!/bin/bash
-# Vérifie le visualiseur Guitar Pro hors écran, sans lancer l'app.
-#
-# Compile verifier_guitarpro.swift avec les sources réelles de l'app
-# (GuitarProViewer.swift), charge le fichier donné dans une WKWebView via le
-# même WKURLSchemeHandler, compare les notes au document du spike et vérifie que
-# la lecture avance. Écrit une capture dans /tmp/autogamme-visualiseur.png.
-#
-# Usage :
-#   ./scripts/verifier_guitarpro.sh                     # GP5 du spike
-#   ./scripts/verifier_guitarpro.sh chemin/vers/fichier.gpx
 set -euo pipefail
 
 ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,8 +17,6 @@ fi
 TEMPORAIRE="$(mktemp -d)"
 trap 'rm -rf "$TEMPORAIRE"' EXIT
 
-# Bundle.module n'existe que dans un build SwiftPM : on le remplace pour la
-# compilation hors paquet.
 cat > "$TEMPORAIRE/bundle_module.swift" <<SHIM
 import Foundation
 

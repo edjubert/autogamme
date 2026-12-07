@@ -1,8 +1,5 @@
-//! Types partagés du moteur autogamme : grille rythmique, notes de tablature,
-//! accordages, manifeste et document éditable (`tablature.json`).
-//!
-//! Ce crate est le contrat entre les autres crates du workspace. Ne pas changer
-//! les signatures publiques sans mettre à jour les agents qui les consomment.
+//! Shared data model: grid, MIDI notes, manifest, tuning, and tablature document.
+
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,19 +7,14 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-/// Nombre de cases (doubles croches) par temps.
 pub const CELLS_PER_BEAT: i64 = 4;
 
-/// Accordage, de la corde la plus grave à la plus aiguë (hauteurs MIDI).
 pub type Tuning = [i32; 6];
 
-/// Accordage classique EADGBE.
 pub const STANDARD_TUNING: Tuning = [40, 45, 50, 55, 59, 64];
 
-/// Nombre maximal de frettes prises en compte.
 pub const MAX_FRET: i32 = 24;
 
-/// Note MIDI brute, en secondes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MidiNote {
     pub start: f64,
@@ -30,7 +22,6 @@ pub struct MidiNote {
     pub pitch: i32,
 }
 
-/// Note de tablature : hauteur, corde, frette et case.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabNote {
     pub start: f64,
@@ -42,7 +33,6 @@ pub struct TabNote {
     pub harmonic: bool,
 }
 
-/// Grille rythmique : conversion temps <-> case, alignée sur les beats.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grid {
     pub beats: Option<Vec<f64>>,
@@ -77,7 +67,6 @@ impl Grid {
         }
     }
 
-    /// Case la plus proche d'un instant (peut être négative avant le premier beat).
     pub fn cell_for_time(&self, time: f64) -> i64 {
         let beats = match &self.beats {
             None => return (time / self.cell_duration).round() as i64,
@@ -105,7 +94,6 @@ impl Grid {
         ((index as f64 + fraction) * CELLS_PER_BEAT as f64).round() as i64
     }
 
-    /// Instant du début d'une case.
     pub fn time_for_cell(&self, cell: i64) -> f64 {
         let beats = match &self.beats {
             None => return cell as f64 * self.cell_duration,
@@ -130,14 +118,12 @@ impl Grid {
         beats[beat as usize] + fraction * interval
     }
 
-    /// Bornes temporelles d'une case.
     pub fn cell_span(&self, cell: i64) -> (f64, f64) {
         let start = self.time_for_cell(cell);
         let end = self.time_for_cell(cell + 1);
         (start, end.max(start + 0.03))
     }
 
-    /// Tempo médian (BPM) ou tempo local autour d'une case.
     pub fn tempo_bpm(&self, cell: Option<i64>) -> f64 {
         match &self.beats {
             None => 60.0 / (self.cell_duration * CELLS_PER_BEAT as f64),
@@ -159,7 +145,6 @@ impl Grid {
     }
 }
 
-/// Lit un fichier MIDI et retourne ses notes (hors percussions), en secondes.
 pub fn read_midi(path: &Path) -> Result<Vec<MidiNote>> {
     let data = std::fs::read(path).with_context(|| format!("lecture de {}", path.display()))?;
     let smf = midly::Smf::parse(&data).context("MIDI illisible")?;
@@ -180,8 +165,6 @@ pub fn read_midi(path: &Path) -> Result<Vec<MidiNote>> {
                     tempo_us = tempo.as_int() as f64;
                 }
                 midly::TrackEventKind::Midi { channel, message } => match message {
-                    // Un NoteOn de vélocité 0 vaut un NoteOff (encodage courant,
-                    // notamment celui de pretty_midi).
                     midly::MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
                         active.insert((channel.as_int(), key.as_int()), seconds);
                     }
@@ -201,7 +184,6 @@ pub fn read_midi(path: &Path) -> Result<Vec<MidiNote>> {
     Ok(notes)
 }
 
-/// Manifeste écrit dans chaque génération (contrat avec l'app macOS).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
@@ -241,7 +223,6 @@ pub struct ManifestFiles {
     pub tab_svg: Option<String>,
 }
 
-/// Document éditable `tablature.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TabDocument {
@@ -265,7 +246,6 @@ pub struct TabDocumentNote {
 }
 
 impl TabDocument {
-    /// Reconstruit notes, grille et accordage depuis un document.
     pub fn into_notes(self) -> Result<(Vec<TabNote>, Grid, Tuning)> {
         if self.tuning.len() != 6 {
             bail!("tablature.json : accordage à 6 cordes attendu");

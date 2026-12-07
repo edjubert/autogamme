@@ -3,32 +3,22 @@ import Combine
 import Foundation
 import Network
 
-/// Contrat de transfert entre l'app macOS et l'app iPhone compagnon : schéma de
-/// l'URL scannée, en-tête du jeton et routes servies.
 enum ShareProtocol {
-    /// En-tête HTTP exigé sur chaque requête, porteur du jeton du serveur.
     static let tokenHeader = "X-Autogamme-Token"
-    /// Schéma de l'URL encodée dans le QR code.
     static let scheme = "autogamme"
-    /// Manifeste de la génération, servi à la racine.
     static let manifestName = "manifest.json"
     static let manifestPath = "/" + manifestName
-    /// Préfixe des fichiers de la génération.
     static let filesPrefix = "/files/"
 
-    /// Charge utile du QR code : `autogamme://import?base=…&token=…`.
     static func payload(base: URL, token: String) -> String {
         "\(scheme)://import?base=\(base.absoluteString)&token=\(token)"
     }
 }
 
-/// Route reconnue par le serveur de partage.
 enum ShareRoute: Equatable {
     case manifest
     case file(String)
 
-    /// Route d'un chemin de requête, nil si le chemin est inconnu ou s'il
-    /// désigne autre chose qu'un nom de fichier simple.
     static func parse(path: String) -> ShareRoute? {
         let trimmed = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
             .first.map(String.init) ?? path
@@ -39,9 +29,6 @@ enum ShareRoute: Equatable {
         return .file(name)
     }
 
-    /// Nom de fichier simple : pas de séparateur de dossier, pas de remontée
-    /// (`..`), pas de nom caché. Le composant est décodé avant contrôle, pour
-    /// refuser aussi `%2e%2e%2f`.
     static func fileName(fromPathComponent component: String) -> String? {
         guard let decoded = component.removingPercentEncoding, !decoded.isEmpty else { return nil }
         guard decoded != ".", decoded != "..", !decoded.hasPrefix(".") else { return nil }
@@ -50,7 +37,6 @@ enum ShareRoute: Equatable {
     }
 }
 
-/// Requête HTTP lue sur une connexion de partage.
 struct ShareRequest: Equatable {
     let method: String
     let path: String
@@ -61,9 +47,7 @@ struct ShareRequest: Equatable {
     }
 }
 
-/// Lecture des en-têtes d'une requête HTTP/1.1, sans corps.
 enum ShareRequestParser {
-    /// Borne la lecture : au-delà, la requête est refusée sans être lue.
     static let maxHeaderBytes = 8 * 1024
 
     enum Outcome: Equatable {
@@ -102,7 +86,6 @@ enum ShareRequestParser {
     }
 }
 
-/// Réponse HTTP prête à être écrite sur la connexion.
 struct ShareResponse: Equatable {
     enum Content: Equatable {
         case data(Data)
@@ -115,17 +98,14 @@ struct ShareResponse: Equatable {
     let headers: [String: String]
     let content: Content
 
-    /// En-têtes effectifs, complétés par ce que le protocole impose.
     var allHeaders: [String: String] {
         var headers = self.headers
-        // Une réponse par connexion : l'iPhone ouvre une requête par fichier.
         headers["Connection"] = "close"
         headers["Cache-Control"] = "no-store"
         headers["Server"] = "Autogamme"
         return headers
     }
 
-    /// Ligne de statut et en-têtes, encodés tels quels.
     var encodedHead: Data {
         let headers = allHeaders
         let lines = ["HTTP/1.1 \(status) \(reason)"]
@@ -134,7 +114,6 @@ struct ShareResponse: Equatable {
         return Data(lines.joined(separator: "\r\n").utf8)
     }
 
-    /// Réponse en texte brut, pour les erreurs.
     static func text(
         status: Int,
         reason: String,
@@ -149,13 +128,10 @@ struct ShareResponse: Equatable {
     }
 }
 
-/// Répond aux requêtes à partir du dossier d'une génération : son manifeste et
-/// les fichiers qu'il cite. Tout le reste est refusé.
 struct ShareResponder {
     let directory: URL
     let token: String
     let manifestJSON: Data
-    /// Noms servis, dans l'ordre du manifeste.
     let fileNames: [String]
     private let allowed: Set<String>
 
@@ -167,7 +143,6 @@ struct ShareResponder {
         allowed = Set(fileNames)
     }
 
-    /// Charge le manifeste du dossier et la liste des fichiers qu'il autorise.
     init(directory: URL, token: String) throws {
         let manifestURL = directory.appendingPathComponent(ShareProtocol.manifestName)
         let data: Data
@@ -208,8 +183,6 @@ struct ShareResponder {
                 content: .data(manifestJSON)
             )
         case .file(let name):
-            // Un nom absent du manifeste est refusé même si le fichier existe
-            // sur le disque : aucun autre fichier du dossier n'est exposé.
             guard allowed.contains(name) else { return notFound() }
             let url = directory.appendingPathComponent(name)
             guard let size = ShareResponder.size(of: url) else { return notFound() }
@@ -229,7 +202,6 @@ struct ShareResponder {
         .text(status: 404, reason: "Not Found", message: "Ressource inconnue.")
     }
 
-    /// Jeton attendu, comparé sans sortie anticipée sur la première différence.
     static func authorizes(_ provided: String?, token: String) -> Bool {
         guard let provided else { return false }
         let candidate = provided.trimmingCharacters(in: .whitespaces)
@@ -277,7 +249,6 @@ enum ShareServerError: LocalizedError {
     }
 }
 
-/// Une connexion de partage : lit une requête, écrit la réponse, ferme.
 final class ShareConnection {
     enum Event {
         case servedManifest
@@ -293,7 +264,6 @@ final class ShareConnection {
     private var buffer = Data()
     private var isClosed = false
 
-    /// Appelé depuis la file du serveur, jamais depuis la file principale.
     var onEvent: ((Event) -> Void)?
 
     init(connection: NWConnection, responder: ShareResponder, queue: DispatchQueue) {
@@ -408,7 +378,6 @@ final class ShareConnection {
         }
     }
 
-    /// Signale la fin du flux après les données déjà remises au transport.
     private func finish() {
         connection.send(
             content: nil,
@@ -422,9 +391,9 @@ final class ShareConnection {
     }
 }
 
-/// Serveur HTTP éphémère qui expose le manifeste d'une génération et ses
-/// fichiers à l'iPhone, sur le réseau local, pendant le temps du partage.
 @MainActor
+/// Local HTTP server used to send a generation to the iOS app over the LAN.
+/// Every request must carry the session token.
 final class ShareServer: ObservableObject {
     enum State: Equatable {
         case idle
@@ -454,7 +423,6 @@ final class ShareServer: ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
-    /// URL de base annoncée à l'iPhone, nil tant que le serveur n'écoute pas.
     @Published private(set) var baseURL: URL?
 
     let token: String
@@ -471,8 +439,6 @@ final class ShareServer: ObservableObject {
     private var startResult: Result<URL, Error>?
     private var startContinuation: CheckedContinuation<URL, Error>?
 
-    /// `host` force l'adresse annoncée (tests sur la boucle locale) et
-    /// `timeout` la durée de vie du serveur avant arrêt automatique.
     init(directory: URL, token: String = UUID().uuidString, host: String? = nil, timeout: TimeInterval = 600) {
         self.directory = directory
         self.token = token
@@ -488,7 +454,6 @@ final class ShareServer: ObservableObject {
         }
     }
 
-    /// Démarre l'écoute sur un port libre et renvoie l'URL de base du QR code.
     @discardableResult
     func start() async throws -> URL {
         if let startResult { return try startResult.get() }
@@ -533,8 +498,6 @@ final class ShareServer: ObservableObject {
         }
     }
 
-    /// Arrête l'écoute et ferme les connexions ouvertes. L'état `.finished`
-    /// est conservé pour que la feuille affiche la fin du transfert.
     func stop() {
         timeoutTask?.cancel()
         timeoutTask = nil
@@ -544,7 +507,6 @@ final class ShareServer: ObservableObject {
             connection.cancel()
         }
         connections.removeAll()
-        // Un `start()` encore en vol se termine sur cet arrêt.
         if let continuation = startContinuation {
             startContinuation = nil
             startResult = .failure(ShareServerError.stopped)
@@ -559,7 +521,6 @@ final class ShareServer: ObservableObject {
     private func handle(_ newState: NWListener.State) {
         switch newState {
         case .ready:
-            // Arrêt demandé entre `start()` et l'écoute effective.
             guard state == .idle else { return }
             guard let listener, let port = listener.port else {
                 fail(ShareServerError.missingPort)
@@ -613,8 +574,6 @@ final class ShareServer: ObservableObject {
             if state == .idle || state == .waiting {
                 state = .transferring
             }
-            // Tous les fichiers du manifeste sont partis : le partage a rempli
-            // son contrat et s'arrête seul.
             if let responder, responder.fileNames.allSatisfy({ servedFiles.contains($0) }) {
                 state = .finished
                 stop()

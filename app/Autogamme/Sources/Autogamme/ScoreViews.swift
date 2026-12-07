@@ -2,7 +2,6 @@ import PDFKit
 import SwiftUI
 import WebKit
 
-/// Affiche le SVG Verovio de la partition dans une WKWebView.
 struct ScoreWebView: View {
     let url: URL
     @State private var loadFailed = false
@@ -75,7 +74,6 @@ private struct WKWebViewWrapper: NSViewRepresentable {
     }
 }
 
-/// Tablature PDF rendue par ReportLab avec un curseur visible à l'écran.
 struct TabPDFView: NSViewRepresentable {
     let document: PDFDocument
     let cursorCell: Int?
@@ -128,7 +126,6 @@ struct TabPDFView: NSViewRepresentable {
                 return
             }
 
-            // Mesures en points utilisées par src/autogamme/tab_pdf.py.
             let cellsPerSystem = 16
             let margin: CGFloat = 40
             let labelWidth: CGFloat = 16
@@ -169,7 +166,6 @@ struct TabPDFView: NSViewRepresentable {
     }
 }
 
-/// Regroupe en systèmes les lignes ASCII produites par le CLI, y compris les continuations «  | ».
 struct Tablature {
     struct System: Identifiable {
         let firstCell: Int

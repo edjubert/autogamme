@@ -1,7 +1,5 @@
 import XCTest
 
-/// Parcours de l'écran Accordeur : création d'un accordage depuis la feuille,
-/// puis suppression par glissement.
 final class TuningFormUITests: XCTestCase {
     func testCreateThenDeleteTuning() throws {
         continueAfterFailure = false
@@ -28,9 +26,6 @@ final class TuningFormUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10), "l'accordage créé n'apparaît pas")
         attachScreenshot(app, name: "accordeur-accordage-cree")
 
-        // Suppression par glissement, pour ne pas laisser l'accordage de test.
-        // La cellule du picker porte aussi le nom : la ligne de liste est la
-        // seconde correspondance.
         let matches = app.cells.containing(.staticText, identifier: name)
         XCTAssertGreaterThanOrEqual(matches.count, 1)
         let cell = matches.element(boundBy: matches.count - 1)
@@ -39,8 +34,6 @@ final class TuningFormUITests: XCTestCase {
             list.swipeUp()
         }
         XCTAssertTrue(cell.isHittable, "la ligne d'accordage reste hors écran")
-        // Un glissement lent, comme un doigt : un flick rapide ne révèle pas
-        // les actions de ligne.
         let start = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         let end = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
         start.press(forDuration: 0.2, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
