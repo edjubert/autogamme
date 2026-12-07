@@ -58,10 +58,27 @@
 //! propriété du geste, pas un choix. Elles ne contraignent pas la position
 //! (leur écart est facturé en valeur absolue), pour ne pas invalider une attaque
 //! entière.
+//!
+//! # Observations de position
+//!
+//! `optimize_with_observations` ajoute une pénalité d'émission sur la position de
+//! main, tirée de fenêtres de position stable mesurées sur la vidéo :
+//! `observation_weight * confidence * (p - fret)^2 / (2 * sigma^2)`, avec
+//! `sigma = max(dispersion, 0.5)`. Le poids vaut 0 par défaut : sans lui, les
+//! fenêtres sont ignorées et le résultat est celui de [`optimize`]. Deux fenêtres
+//! qui se chevauchent s'additionnent, donc la plus confiante l'emporte.
+//!
+//! La comparaison porte sur deux mesures de la même grandeur. Le modèle nomme
+//! `p` le bas de la main sur le manche, c'est-à-dire la plus basse frette que la
+//! main couvre. La vidéo mesure la main fretée, la frette visée par la main, en
+//! frette décimale (6,8 = position 7 basse). Ce sont bien les mêmes frettes, à la
+//! résolution près, d'où une pénalité quadratique en frettes et non en cases. La
+//! contrainte ne dit rien des cordes ni du choix de frette des notes : une
+//! observation ne décide que de la position.
 
 use std::collections::BTreeMap;
 
-use auto_sheet_model::{TabNote, Tuning};
+use auto_sheet_model::{Grid, TabNote, Tuning};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FingeringOptions {
@@ -83,6 +100,8 @@ pub struct FingeringOptions {
     pub high_fret_barrier: i32,
     /// Coefficient quadratique de la pénalité au-delà de la barrière.
     pub high_fret_barrier_cost: f64,
+    /// Poids `lambda` des fenêtres de position observées, 0 pour les ignorer.
+    pub observation_weight: f64,
 }
 
 impl Default for FingeringOptions {
@@ -97,6 +116,7 @@ impl Default for FingeringOptions {
             cross_string_cost: 0.8,
             high_fret_barrier: 12,
             high_fret_barrier_cost: 24.0,
+            observation_weight: 0.0,
         }
     }
 }
@@ -107,6 +127,40 @@ impl Default for FingeringOptions {
 /// pour une main (un La5 isolé au-dessus d'un accord en case 7), conserver la
 /// note coûte moins que de déplacer tout l'accord au-delà de la barrière.
 const IMPOSSIBLE_COST: f64 = 100.0;
+
+/// Écart-type minimal d'une observation, en frettes.
+///
+/// Une fenêtre très stable (dispersion 0,03) ne doit pas rendre la contrainte
+/// rigide au point d'écraser le coût de déplacement.
+const MIN_OBSERVATION_SIGMA: f64 = 0.5;
+
+/// Fenêtre de position stable observée sur la vidéo.
+///
+/// Une observation dit où se trouve la main gauche sur le manche à un instant
+/// donné, pas quelles cordes sont jouées : elle ne contraint que la position de
+/// main du modèle, jamais le choix corde/frette d'une note.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandObservation {
+    /// Début de la fenêtre, en secondes, dans la base de temps de la grille.
+    pub start: f64,
+    /// Fin de la fenêtre, en secondes.
+    pub end: f64,
+    /// Frette observée, 0 pour le sillet, décimale (6,8 = position 7 basse).
+    pub fret: f64,
+    /// Confiance de la détection, de 0 à 1.
+    pub confidence: f64,
+    /// Dispersion des frettes dans la fenêtre (écart absolu médian).
+    pub dispersion: f64,
+}
+
+/// Résultat complet d'une optimisation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fingering {
+    /// Notes d'entrée, cordes et frettes réattribuées.
+    pub notes: Vec<TabNote>,
+    /// Position de main retenue par attaque, dans l'ordre des cases.
+    pub positions: Vec<(i64, i32)>,
+}
 
 /// Note d'une attaque, avec son attribution d'entrée.
 #[derive(Debug, Clone, Copy)]
@@ -121,6 +175,7 @@ struct AttackNote {
 
 /// Plan d'une attaque : coût et affectation pour chaque position candidate.
 struct AttackPlan {
+    cell: i64,
     notes: Vec<AttackNote>,
     costs: Vec<f64>,
     assignments: Vec<Vec<(usize, i32)>>,
@@ -128,8 +183,40 @@ struct AttackPlan {
 
 /// Réattribue cordes et frettes pour rendre le doigté jouable et stable.
 pub fn optimize(notes: &[TabNote], tuning: &Tuning, options: &FingeringOptions) -> Vec<TabNote> {
+    solve(notes, tuning, options, None, &[]).notes
+}
+
+/// Idem, en contraignant la position de main par des fenêtres observées.
+///
+/// `grid` place les cases dans le temps, pour savoir quelle observation
+/// s'applique à quelle attaque. Sans fenêtre, le résultat est celui de
+/// [`optimize`].
+pub fn optimize_with_observations(
+    notes: &[TabNote],
+    tuning: &Tuning,
+    options: &FingeringOptions,
+    grid: &Grid,
+    observations: &[HandObservation],
+) -> Vec<TabNote> {
+    solve(notes, tuning, options, Some(grid), observations).notes
+}
+
+/// Optimisation complète : notes réattribuées et positions de main.
+///
+/// `grid` n'est lue que pour situer les observations ; sans observation elle
+/// n'est pas nécessaire et peut être omise.
+pub fn solve(
+    notes: &[TabNote],
+    tuning: &Tuning,
+    options: &FingeringOptions,
+    grid: Option<&Grid>,
+    observations: &[HandObservation],
+) -> Fingering {
     if notes.is_empty() {
-        return Vec::new();
+        return Fingering {
+            notes: Vec::new(),
+            positions: Vec::new(),
+        };
     }
     let max_fret = options.max_fret.max(0);
     let position_count = max_fret as usize + 1;
@@ -147,14 +234,21 @@ pub fn optimize(notes: &[TabNote], tuning: &Tuning, options: &FingeringOptions) 
     }
 
     let strings = tuning.len();
-    let plans: Vec<AttackPlan> = by_cell
-        .into_values()
-        .map(|mut cell| {
-            // Hauteurs décroissantes : les aigus choisissent leur corde d'abord.
-            cell.sort_by(|a, b| b.pitch.cmp(&a.pitch).then(a.index.cmp(&b.index)));
-            plan_attack(&cell, tuning, options, position_count, strings)
-        })
-        .collect();
+    let mut plans: Vec<AttackPlan> = Vec::with_capacity(by_cell.len());
+    for (cell, mut attack) in by_cell {
+        // Hauteurs décroissantes : les aigus choisissent leur corde d'abord.
+        attack.sort_by(|a, b| b.pitch.cmp(&a.pitch).then(a.index.cmp(&b.index)));
+        let mut plan = plan_attack(cell, &attack, tuning, options, position_count, strings);
+        if let Some(grid) = grid {
+            add_observations(
+                &mut plan.costs,
+                grid.time_for_cell(cell),
+                options,
+                observations,
+            );
+        }
+        plans.push(plan);
+    }
 
     // Viterbi : acc[position] = coût cumulé minimal pour finir à cette position.
     let mut acc = vec![0.0_f64; position_count];
@@ -202,17 +296,63 @@ pub fn optimize(notes: &[TabNote], tuning: &Tuning, options: &FingeringOptions) 
     }
 
     let mut out = notes.to_vec();
+    let mut positions = Vec::with_capacity(plans.len());
     for (plan, position) in plans.iter().zip(chosen.iter()) {
         for (note, (string, fret)) in plan.notes.iter().zip(plan.assignments[*position].iter()) {
             out[note.index].string = *string;
             out[note.index].fret = *fret;
         }
+        positions.push((plan.cell, *position as i32));
     }
-    out
+    Fingering {
+        notes: out,
+        positions,
+    }
+}
+
+/// Ajoute la pénalité d'émission des observations aux coûts d'une attaque.
+///
+/// Le modèle choisit une position `p`, qui est le bas de la main sur le manche :
+/// la plus basse frette que la main couvre. La vidéo mesure la même grandeur, la
+/// frette visée par la main fretée, exprimée en frette décimale. Comparer `p` à
+/// `fret` compare donc deux mesures de la même chose. La pénalité est quadratique,
+/// centrée sur l'observation, élargie par la dispersion de la fenêtre et pondérée
+/// par sa confiance : `lambda * confidence * (p - fret)^2 / (2 * sigma^2)` avec
+/// `sigma = max(dispersion, 0.5)`.
+///
+/// Des fenêtres qui se chevauchent s'additionnent : la plus confiante pèse le
+/// plus, ce qui est le comportement voulu quand la vidéo se contredit.
+fn add_observations(
+    costs: &mut [f64],
+    time: f64,
+    options: &FingeringOptions,
+    observations: &[HandObservation],
+) {
+    if options.observation_weight <= 0.0 || observations.is_empty() {
+        return;
+    }
+    for observation in observations {
+        let finite = observation.start.is_finite()
+            && observation.end.is_finite()
+            && observation.fret.is_finite()
+            && observation.confidence.is_finite()
+            && observation.dispersion.is_finite();
+        if !finite || time < observation.start || time > observation.end {
+            continue;
+        }
+        let sigma = observation.dispersion.max(MIN_OBSERVATION_SIGMA);
+        let weight = options.observation_weight * observation.confidence.clamp(0.0, 1.0)
+            / (2.0 * sigma * sigma);
+        for (position, cost) in costs.iter_mut().enumerate() {
+            let delta = position as f64 - observation.fret;
+            *cost += weight * delta * delta;
+        }
+    }
 }
 
 /// Coût et affectation de chaque position pour une attaque.
 fn plan_attack(
+    cell: i64,
     notes: &[AttackNote],
     tuning: &Tuning,
     options: &FingeringOptions,
@@ -249,6 +389,7 @@ fn plan_attack(
         }
     }
     AttackPlan {
+        cell,
         notes: notes.to_vec(),
         costs,
         assignments,
