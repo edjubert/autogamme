@@ -93,6 +93,7 @@ dependencies = [
  "auto-sheet-transcribe",
  "clap",
  "midly",
+ "serde",
  "serde_json",
  "time",
 ]

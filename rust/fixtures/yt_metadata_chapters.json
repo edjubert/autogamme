@@ -1,0 +1,22 @@
+{
+  "id": "dQw4w9WgXcQ",
+  "title": "Fixture chapitres",
+  "duration": 502.5,
+  "uploader": "fixture",
+  "chapters": [
+    {
+      "start_time": 0.0,
+      "end_time": 260.5,
+      "title": "Introduction"
+    },
+    {
+      "start_time": 260.5,
+      "end_time": 400.0,
+      "title": "Thème principal"
+    },
+    {
+      "start_time": 400.0,
+      "title": "Variations"
+    }
+  ]
+}

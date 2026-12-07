@@ -1,4 +1,6 @@
-//! CLI auto_sheet : génération, rerender et rendu depuis tablature.json.
+//! CLI auto_sheet : génération, chapitres YouTube, rerender et rendu depuis tablature.json.
+
+mod chapters;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,6 +15,9 @@ use auto_sheet_model::{
 };
 use auto_sheet_tab::extract_notes;
 use clap::Parser;
+use serde_json::Value;
+
+use chapters::Chapter;
 
 const SAMPLE_RATE: u32 = 22050;
 const PRODUCT_NAMES: [&str; 9] = [
@@ -53,10 +58,17 @@ struct Cli {
     /// Désactive l'optimisation du doigté (frette la plus basse, historique)
     #[arg(long)]
     no_fingering: bool,
+    /// Liste les chapitres de la vidéo en JSON, sans rien transcrire
+    #[arg(long)]
+    chapters: bool,
+    /// Transcrit seulement ce chapitre (numéroté à partir de 1)
+    #[arg(long, value_name = "N")]
+    chapter: Option<usize>,
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    validate_args(&cli)?;
     let fingering = !cli.no_fingering;
     let tuning = match cli.tuning.as_deref() {
         Some(value) => Some(parse_tuning(value)?),
@@ -64,6 +76,13 @@ fn main() -> Result<()> {
     };
     if cli.detect_harmonics {
         eprintln!("--detect-harmonics : détection non portée en Rust, option ignorée.");
+    }
+    if cli.chapters {
+        let source = cli
+            .source
+            .as_deref()
+            .context("source requise (URL ou fichier audio)")?;
+        return list_chapters(source);
     }
     if let Some(directory) = cli.render_tab.as_deref() {
         return render_tab(directory);
@@ -74,7 +93,43 @@ fn main() -> Result<()> {
     let source = cli
         .source
         .context("source requise (URL ou fichier audio)")?;
-    generate(&source, &cli.out, tuning, cli.title.as_deref(), fingering)
+    generate(
+        &source,
+        &cli.out,
+        tuning,
+        cli.title.as_deref(),
+        fingering,
+        cli.chapter,
+    )
+}
+
+/// Refuse les combinaisons d'options qui n'ont pas de sens.
+fn validate_args(cli: &Cli) -> Result<()> {
+    if cli.chapters && cli.chapter.is_some() {
+        bail!("--chapters et --chapter sont incompatibles");
+    }
+    if cli.chapters && (cli.rerender.is_some() || cli.render_tab.is_some()) {
+        bail!("--chapters ne s'applique pas à --rerender ni à --render-tab");
+    }
+    if cli.chapter.is_some() {
+        if cli.source.is_none() {
+            bail!("--chapter requiert une source (URL YouTube)");
+        }
+        if cli.rerender.is_some() || cli.render_tab.is_some() {
+            bail!("--chapter ne s'applique pas à --rerender ni à --render-tab");
+        }
+    }
+    Ok(())
+}
+
+/// Imprime les chapitres de l'URL en tableau JSON sur stdout.
+fn list_chapters(source: &str) -> Result<()> {
+    if !is_url(source) {
+        bail!("--chapters attend une URL YouTube, pas un fichier local");
+    }
+    let found = chapters::fetch_chapters(source)?;
+    println!("{}", chapters::to_json_array(&found)?);
+    Ok(())
 }
 
 /// Parse un accordage « D2,A2,D3,A3,D4,F4 » (notes ou hauteurs MIDI).
@@ -137,14 +192,31 @@ fn generate(
     tuning: Option<Tuning>,
     title_override: Option<&str>,
     fingering: bool,
+    chapter_index: Option<usize>,
 ) -> Result<()> {
-    let is_url = source.starts_with("http://") || source.starts_with("https://");
+    let is_url = is_url(source);
+    if chapter_index.is_some() && !is_url {
+        bail!("--chapter ne s'applique qu'à une URL YouTube");
+    }
     let staging = staging_dir(out_dir)?;
     let result = (|| {
-        let (audio, title) = if is_url {
-            let audio = download_audio(source, &staging)?;
-            let title = fetch_title(source).unwrap_or_else(|| source.to_string());
-            (audio, title)
+        let (audio, title, chapter) = if is_url {
+            match chapter_index {
+                Some(index) => {
+                    let found = chapters::fetch_chapters(source)?;
+                    let chapter = chapters::select(&found, index)?;
+                    let audio = download_section(source, &staging, &chapter)?;
+                    let title = title_override
+                        .map(str::to_string)
+                        .unwrap_or_else(|| chapter.title.clone());
+                    (audio, title, Some(chapter))
+                }
+                None => {
+                    let audio = download_audio(source, &staging)?;
+                    let title = fetch_title(source).unwrap_or_else(|| source.to_string());
+                    (audio, title, None)
+                }
+            }
         } else {
             let source_path = Path::new(source);
             if !source_path.is_file() {
@@ -168,7 +240,7 @@ fn generate(
                         .map(|stem| stem.to_string_lossy().to_string())
                         .unwrap_or_else(|| source.to_string())
                 });
-            (audio, title)
+            (audio, title, None)
         };
 
         println!("Transcription de {} ...", audio.display());
@@ -202,7 +274,8 @@ fn generate(
             beats_per_bar: Some(beats_per_bar),
             harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
         };
-        write_manifest(&staging, &manifest)?;
+        let chapter_json = chapter.as_ref().map(Chapter::to_json);
+        write_manifest(&staging, &manifest, chapter_json.as_ref())?;
         Ok((staging.clone(), manifest))
     })();
 
@@ -234,6 +307,10 @@ fn rhythm(samples: &[f32], midi_notes: &[MidiNote]) -> (Grid, u8) {
     )
 }
 
+fn is_url(source: &str) -> bool {
+    source.starts_with("http://") || source.starts_with("https://")
+}
+
 fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
     let template = directory.join("audio.%(ext)s");
     let status = Command::new("yt-dlp")
@@ -259,6 +336,117 @@ fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
         bail!("yt-dlp n'a pas produit {}", audio.display());
     }
     Ok(audio)
+}
+
+/// Télécharge la section du chapitre, avec repli vidéo complète + découpe ffmpeg.
+fn download_section(url: &str, directory: &Path, chapter: &Chapter) -> Result<PathBuf> {
+    let span = chapter.end - chapter.start;
+    if span <= 0.0 {
+        bail!(
+            "chapitre {} sans durée ({} s → {} s)",
+            chapter.index,
+            chapter.start,
+            chapter.end
+        );
+    }
+    let audio = directory.join("audio.wav");
+    let template = directory.join("audio.%(ext)s");
+    let section = format!(
+        "*{}-{}",
+        format_seconds(chapter.start),
+        format_seconds(chapter.end)
+    );
+    let status = Command::new("yt-dlp")
+        .args([
+            "-f",
+            "bestaudio/best",
+            "-x",
+            "--audio-format",
+            "wav",
+            "--audio-quality",
+            "0",
+            "--download-sections",
+            &section,
+            "-o",
+            &template.to_string_lossy(),
+            url,
+        ])
+        .status()
+        .context("yt-dlp introuvable (brew install yt-dlp)")?
+        .success();
+    // yt-dlp coupe au segment le plus proche, parfois avant le début demandé :
+    // une section trop longue décalerait les temps de la tablature.
+    if status && audio.is_file() && duration_matches(&audio, span) {
+        return Ok(audio);
+    }
+    eprintln!("Section {section} inutilisable : repli sur la vidéo complète puis découpe ffmpeg.");
+    fs::remove_file(&audio).ok();
+    let full_dir = directory.join("full");
+    fs::create_dir_all(&full_dir)?;
+    let full = download_audio(url, &full_dir)?;
+    cut_audio(&full, &audio, chapter.start, chapter.end)?;
+    if !duration_matches(&audio, span) {
+        bail!(
+            "découpe de {} inattendue : {} s au lieu de {} s",
+            audio.display(),
+            probe_duration(&audio).unwrap_or(f64::NAN),
+            round1(span)
+        );
+    }
+    Ok(audio)
+}
+
+/// Durée d'un fichier audio lue par ffprobe.
+fn probe_duration(path: &Path) -> Option<f64> {
+    let output = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+        ])
+        .arg(path)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+}
+
+/// Tolérance sur la durée d'une section, en secondes.
+const SECTION_TOLERANCE: f64 = 0.5;
+
+fn duration_matches(path: &Path, expected: f64) -> bool {
+    match probe_duration(path) {
+        Some(duration) => (duration - expected).abs() <= SECTION_TOLERANCE,
+        None => false,
+    }
+}
+
+/// Extrait [start, end] d'un fichier audio avec ffmpeg.
+fn cut_audio(input: &Path, output: &Path, start: f64, end: f64) -> Result<()> {
+    let status = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .arg("-ss")
+        .arg(format_seconds(start))
+        .arg("-to")
+        .arg(format_seconds(end))
+        .arg("-i")
+        .arg(input)
+        .arg(output)
+        .status()
+        .context("ffmpeg introuvable (brew install ffmpeg)")?;
+    if !status.success() || !output.is_file() {
+        bail!("ffmpeg n'a pas produit {}", output.display());
+    }
+    Ok(())
+}
+
+fn format_seconds(value: f64) -> String {
+    format!("{:.3}", value.max(0.0))
 }
 
 fn fetch_title(url: &str) -> Option<String> {
@@ -447,6 +635,7 @@ fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result
     let manifest_path = directory.join("manifest.json");
     let data = fs::read(&manifest_path).context("manifeste introuvable")?;
     let manifest: Manifest = serde_json::from_slice(&data)?;
+    let chapter = manifest_chapter(&data);
     let midi = directory.join(&manifest.files.midi);
     let midi_notes = read_midi(&midi)?;
     let tuning = tuning
@@ -504,15 +693,16 @@ fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result
         beats_per_bar: Some(beats_per_bar),
         harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
     };
-    write_manifest(&staging, &updated)?;
+    write_manifest(&staging, &updated, chapter.as_ref())?;
     publish(directory, &staging)?;
     println!("Accordage appliqué dans {}.", directory.display());
     Ok(())
 }
 
 fn render_tab(directory: &Path) -> Result<()> {
-    let manifest: Manifest =
-        serde_json::from_slice(&fs::read(directory.join("manifest.json"))?)?;
+    let manifest_data = fs::read(directory.join("manifest.json"))?;
+    let manifest: Manifest = serde_json::from_slice(&manifest_data)?;
+    let chapter = manifest_chapter(&manifest_data);
     let document: TabDocument =
         serde_json::from_slice(&fs::read(directory.join("tablature.json"))?)?;
     let (notes, grid, tuning) = document.into_notes()?;
@@ -555,7 +745,7 @@ fn render_tab(directory: &Path) -> Result<()> {
         harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
         ..manifest
     };
-    write_manifest(&staging, &updated)?;
+    write_manifest(&staging, &updated, chapter.as_ref())?;
     publish(directory, &staging)?;
     println!("Tablature régénérée depuis tablature.json.");
     Ok(())
@@ -570,12 +760,22 @@ fn to_tuning(values: &[i32]) -> Option<Tuning> {
     Some(tuning)
 }
 
-fn write_manifest(directory: &Path, manifest: &Manifest) -> Result<()> {
+fn write_manifest(directory: &Path, manifest: &Manifest, chapter: Option<&Value>) -> Result<()> {
+    let mut value = serde_json::to_value(manifest)?;
+    if let (Some(field), Some(object)) = (chapter, value.as_object_mut()) {
+        object.insert("chapter".to_string(), field.clone());
+    }
     fs::write(
         directory.join("manifest.json"),
-        serde_json::to_vec_pretty(manifest)?,
+        serde_json::to_vec_pretty(&value)?,
     )?;
     Ok(())
+}
+
+/// Relit le champ `chapter` d'un manifeste existant, pour le préserver.
+fn manifest_chapter(data: &[u8]) -> Option<Value> {
+    let value: Value = serde_json::from_slice(data).ok()?;
+    value.get("chapter").cloned()
 }
 
 fn manifest_names(manifest: &Manifest) -> Vec<String> {
@@ -647,5 +847,68 @@ mod tests {
         assert_eq!(parse_tuning("D2,A2,D3,A3,D4,F4").unwrap(), [38, 45, 50, 57, 62, 65]);
         assert_eq!(parse_tuning("38,45,50,57,62,65").unwrap(), [38, 45, 50, 57, 62, 65]);
         assert!(parse_tuning("D2,A2,D3").is_err());
+    }
+
+    fn cli(args: &[&str]) -> Cli {
+        Cli::try_parse_from(args).expect("arguments refusés par clap")
+    }
+
+    #[test]
+    fn chapters_flag_takes_the_url_before_or_after() {
+        let before = cli(&["auto-sheet", "--chapters", "https://youtu.be/x"]);
+        assert!(before.chapters);
+        assert_eq!(before.source.as_deref(), Some("https://youtu.be/x"));
+        let after = cli(&["auto-sheet", "https://youtu.be/x", "--chapters"]);
+        assert!(after.chapters);
+        assert_eq!(after.source.as_deref(), Some("https://youtu.be/x"));
+        assert!(validate_args(&before).is_ok());
+        assert!(validate_args(&after).is_ok());
+    }
+
+    #[test]
+    fn chapter_is_parsed_and_validated() {
+        let parsed = cli(&["auto-sheet", "https://youtu.be/x", "--chapter", "2"]);
+        assert_eq!(parsed.chapter, Some(2));
+        assert!(validate_args(&parsed).is_ok());
+    }
+
+    #[test]
+    fn chapter_without_source_is_rejected() {
+        let parsed = cli(&["auto-sheet", "--chapter", "2"]);
+        let error = validate_args(&parsed).unwrap_err().to_string();
+        assert!(error.contains("--chapter requiert une source"), "{error}");
+    }
+
+    #[test]
+    fn chapter_and_chapters_are_incompatible() {
+        let parsed = cli(&[
+            "auto-sheet",
+            "https://youtu.be/x",
+            "--chapters",
+            "--chapter",
+            "1",
+        ]);
+        let error = validate_args(&parsed).unwrap_err().to_string();
+        assert!(error.contains("incompatibles"), "{error}");
+    }
+
+    #[test]
+    fn chapter_rejects_a_local_file() {
+        let error = generate(
+            "morceau.wav",
+            Path::new("output"),
+            None,
+            None,
+            true,
+            Some(1),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("URL YouTube"), "{error}");
+    }
+
+    #[test]
+    fn duration_check_rejects_a_non_audio_file() {
+        assert!(!duration_matches(Path::new("Cargo.toml"), 5.0));
     }
 }
