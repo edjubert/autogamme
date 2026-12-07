@@ -1,0 +1,21 @@
+cargo:rustc-check-cfg=cfg(link_error_generic)
+cargo:rustc-check-cfg=cfg(link_error_bad_dist_features)
+cargo:rustc-check-cfg=cfg(pyke)
+cargo:warning=[ort-sys] [WARN] can't do xcframework linking for target 'aarch64-apple-darwin'
+cargo:rerun-if-env-changed=ORT_LIB_PATH
+cargo:rerun-if-env-changed=ORT_LIB_LOCATION
+cargo:rerun-if-env-changed=CARGO_NET_OFFLINE
+cargo:rerun-if-env-changed=ORT_SKIP_DOWNLOAD
+cargo:rerun-if-env-changed=ORT_OFFLINE
+[ort-sys] [DEBUG] Using prebuilt binaries
+cargo:rustc-cfg=pyke
+[ort-sys] [DEBUG] looking for prebuilt binaries matching feature set: (no features)
+[ort-sys] [DEBUG] downloading from 'https://cdn.pyke.io/0/pyke:ort-rs/ms@1.31.0/aarch64-apple-darwin+coreml.tar.lzma2'; tls_provider=NativeTls, root_certs=PlatformVerifier
+cargo:rerun-if-env-changed=ORT_CXX_STDLIB
+cargo:rerun-if-env-changed=CXXSTDLIB
+cargo:rustc-link-lib=c++
+cargo:rerun-if-env-changed=DEVELOPER_DIR
+cargo:rustc-link-lib=framework=Foundation
+cargo:rustc-link-lib=framework=CoreML
+cargo:rustc-link-search=native=/Users/frx43946/Library/Caches/ort.pyke.io/dfbin/aarch64-apple-darwin/4033efca0e6c1606bd2ec3870d4cb19d0dba0ad0160dbfb616e66cae969ed68c
+cargo:rustc-link-lib=static=onnxruntime

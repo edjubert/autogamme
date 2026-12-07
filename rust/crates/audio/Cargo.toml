@@ -1,0 +1,10 @@
+[package]
+name = "auto-sheet-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+symphonia = { version = "0.5", features = ["all"] }
+rustfft = "6"

@@ -1,0 +1,16 @@
+[package]
+name = "auto-sheet-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+auto-sheet-model = { path = "../model" }
+auto-sheet-tab = { path = "../tab" }
+auto-sheet-render = { path = "../render" }
+auto-sheet-musicxml = { path = "../musicxml" }
+auto-sheet-audio = { path = "../audio" }
+auto-sheet-transcribe = { path = "../transcribe" }
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true

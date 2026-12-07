@@ -1,0 +1,15 @@
+# Fixtures d'or
+
+Comparaisons entre le moteur Python (référence) et le portage Rust.
+
+- `tiny.mid` : six cordes à vide (Mi2, La2, Ré3, Sol3, Si3, Mi4), 0,5 s d'écart.
+- `expected_tab.txt` : tablature ASCII attendue (accordage standard, 4/4).
+- `expected_tablature.json` : document éditable attendu.
+- `expected_playback.mid` / `expected_playback_notes.json` : MIDI de lecture
+  attendu (hauteurs et débuts de notes).
+- `click_120.wav` : clics à 120 BPM, accents tous les 4 temps (mesure 4).
+- `click_three.wav` : clics à 120 BPM, accents tous les 3 temps (mesure 3).
+- `sine_440.wav` : sinusoïde 440 Hz (2 s), pour un test de transcription
+  (Basic Pitch doit détecter un La4).
+
+Générés avec le moteur Python du dépôt ; ne pas les modifier à la main.

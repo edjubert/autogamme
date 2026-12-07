@@ -1,0 +1,51 @@
+{
+  "tuning": [
+    40,
+    45,
+    50,
+    55,
+    59,
+    64
+  ],
+  "beatsPerBar": 4,
+  "cellMs": 125.0,
+  "beats": null,
+  "notes": [
+    {
+      "cell": 0,
+      "string": 0,
+      "fret": 0,
+      "harmonic": false
+    },
+    {
+      "cell": 4,
+      "string": 1,
+      "fret": 0,
+      "harmonic": false
+    },
+    {
+      "cell": 8,
+      "string": 2,
+      "fret": 0,
+      "harmonic": false
+    },
+    {
+      "cell": 12,
+      "string": 3,
+      "fret": 0,
+      "harmonic": false
+    },
+    {
+      "cell": 16,
+      "string": 4,
+      "fret": 0,
+      "harmonic": false
+    },
+    {
+      "cell": 20,
+      "string": 5,
+      "fret": 0,
+      "harmonic": false
+    }
+  ]
+}

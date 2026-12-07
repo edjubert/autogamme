@@ -1,0 +1,26 @@
+[
+  {
+    "start": 0.0,
+    "pitch": 40
+  },
+  {
+    "start": 0.5,
+    "pitch": 45
+  },
+  {
+    "start": 1.0,
+    "pitch": 50
+  },
+  {
+    "start": 1.5,
+    "pitch": 55
+  },
+  {
+    "start": 2.0,
+    "pitch": 59
+  },
+  {
+    "start": 2.5,
+    "pitch": 64
+  }
+]
