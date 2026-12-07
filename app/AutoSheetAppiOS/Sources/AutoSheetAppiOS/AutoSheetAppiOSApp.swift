@@ -4,12 +4,14 @@ import SwiftUI
 struct AutoSheetAppiOSApp: App {
     @StateObject private var library = LibraryStore()
     @StateObject private var imports = ImportService()
+    @StateObject private var tunings = TuningStore()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(library)
                 .environmentObject(imports)
+                .environmentObject(tunings)
         }
     }
 }
