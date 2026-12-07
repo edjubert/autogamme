@@ -9,6 +9,7 @@ use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 use auto_sheet_audio::analyse_rhythm;
+use auto_sheet_fingering::HandObservation;
 use auto_sheet_model::{
     read_midi, Grid, Manifest, ManifestFiles, MidiNote, TabDocument, TabDocumentNote, TabNote,
     Tuning, STANDARD_TUNING,
@@ -58,6 +59,12 @@ struct Cli {
     /// Désactive l'optimisation du doigté (frette la plus basse, historique)
     #[arg(long)]
     no_fingering: bool,
+    /// Fenêtres de position de main (observations vidéo, JSON) pour contraindre le doigté
+    #[arg(long)]
+    observations: Option<PathBuf>,
+    /// Poids des observations vidéo dans le doigté (défaut 1 si --observations)
+    #[arg(long)]
+    observation_weight: Option<f64>,
     /// Liste les chapitres de la vidéo en JSON, sans rien transcrire
     #[arg(long)]
     chapters: bool,
@@ -70,6 +77,11 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     validate_args(&cli)?;
     let fingering = !cli.no_fingering;
+    let observations = match cli.observations.as_deref() {
+        Some(path) => load_observations(path)?,
+        None => Vec::new(),
+    };
+    let observation_weight = cli.observation_weight.unwrap_or(if observations.is_empty() { 0.0 } else { 1.0 });
     let tuning = match cli.tuning.as_deref() {
         Some(value) => Some(parse_tuning(value)?),
         None => None,
@@ -88,7 +100,7 @@ fn main() -> Result<()> {
         return render_tab(directory);
     }
     if let Some(directory) = cli.rerender.as_deref() {
-        return rerender(directory, tuning, fingering);
+        return rerender(directory, tuning, fingering, &observations, observation_weight);
     }
     let source = cli
         .source
@@ -100,6 +112,8 @@ fn main() -> Result<()> {
         cli.title.as_deref(),
         fingering,
         cli.chapter,
+        &observations,
+        observation_weight,
     )
 }
 
@@ -193,6 +207,8 @@ fn generate(
     title_override: Option<&str>,
     fingering: bool,
     chapter_index: Option<usize>,
+    observations: &[HandObservation],
+    observation_weight: f64,
 ) -> Result<()> {
     let is_url = is_url(source);
     if chapter_index.is_some() && !is_url {
@@ -248,7 +264,14 @@ fn generate(
         let midi_notes = auto_sheet_transcribe::transcribe(&samples, SAMPLE_RATE)?;
         let (grid, beats_per_bar) = rhythm(&samples, &midi_notes);
         let tuning = tuning.unwrap_or(STANDARD_TUNING);
-        let notes = place_notes(&midi_notes, &tuning, &grid, fingering);
+        let notes = place_notes(
+            &midi_notes,
+            &tuning,
+            &grid,
+            fingering,
+            observations,
+            observation_weight,
+        );
         let bpm = grid.tempo_bpm(None);
 
         let audio_name = audio
@@ -637,16 +660,35 @@ fn place_notes(
     tuning: &Tuning,
     grid: &Grid,
     fingering: bool,
+    observations: &[HandObservation],
+    observation_weight: f64,
 ) -> Vec<TabNote> {
     let notes = extract_notes(midi_notes, tuning, grid);
-    if fingering {
-        auto_sheet_fingering::optimize(&notes, tuning, &Default::default())
+    if !fingering {
+        return notes;
+    }
+    let mut options = auto_sheet_fingering::FingeringOptions::default();
+    options.observation_weight = observation_weight;
+    if observations.is_empty() {
+        auto_sheet_fingering::optimize(&notes, tuning, &options)
     } else {
-        notes
+        auto_sheet_fingering::optimize_with_observations(
+            &notes,
+            tuning,
+            &options,
+            grid,
+            observations,
+        )
     }
 }
 
-fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result<()> {
+fn rerender(
+    directory: &Path,
+    tuning: Option<Tuning>,
+    fingering: bool,
+    observations: &[HandObservation],
+    observation_weight: f64,
+) -> Result<()> {
     let manifest_path = directory.join("manifest.json");
     let data = fs::read(&manifest_path).context("manifeste introuvable")?;
     let manifest: Manifest = serde_json::from_slice(&data)?;
@@ -679,7 +721,14 @@ fn rerender(directory: &Path, tuning: Option<Tuning>, fingering: bool) -> Result
             manifest.beats_per_bar.unwrap_or(4),
         ),
     };
-    let notes = place_notes(&midi_notes, &tuning, &grid, fingering);
+    let notes = place_notes(
+        &midi_notes,
+        &tuning,
+        &grid,
+        fingering,
+        observations,
+        observation_weight,
+    );
     let bpm = grid.tempo_bpm(None);
     let staging = staging_dir(directory)?;
     let files = render_outputs(
@@ -929,6 +978,8 @@ mod tests {
             None,
             true,
             Some(1),
+            &[],
+            0.0,
         )
         .unwrap_err()
         .to_string();
@@ -939,4 +990,40 @@ mod tests {
     fn duration_check_rejects_a_non_audio_file() {
         assert!(!duration_matches(Path::new("Cargo.toml"), 5.0));
     }
+}
+
+
+#[derive(serde::Deserialize)]
+struct ObservationsFile {
+    #[serde(default)]
+    windows: Vec<ObservationWindow>,
+}
+
+#[derive(serde::Deserialize)]
+struct ObservationWindow {
+    start_s: f64,
+    end_s: f64,
+    fret_median: f64,
+    #[serde(default)]
+    fret_mad: Option<f64>,
+    #[serde(default)]
+    confidence_mean: Option<f64>,
+}
+
+fn load_observations(path: &Path) -> Result<Vec<HandObservation>> {
+    let data = fs::read(path).with_context(|| format!("lecture de {}", path.display()))?;
+    let file: ObservationsFile = serde_json::from_slice(&data)
+        .with_context(|| format!("JSON d'observations invalide : {}", path.display()))?;
+    Ok(file
+        .windows
+        .into_iter()
+        .filter(|window| window.end_s > window.start_s)
+        .map(|window| HandObservation {
+            start: window.start_s,
+            end: window.end_s,
+            fret: window.fret_median,
+            confidence: window.confidence_mean.unwrap_or(0.5).clamp(0.0, 1.0),
+            dispersion: window.fret_mad.unwrap_or(0.5),
+        })
+        .collect())
 }
