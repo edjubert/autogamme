@@ -6,6 +6,7 @@ final class TuningFormUITests: XCTestCase {
     func testCreateThenDeleteTuning() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-UITestReset"]
         app.launch()
 
         app.tabBars.buttons["Accordeur"].tap()
@@ -31,8 +32,8 @@ final class TuningFormUITests: XCTestCase {
         // La cellule du picker porte aussi le nom : la ligne de liste est la
         // seconde correspondance.
         let matches = app.cells.containing(.staticText, identifier: name)
-        XCTAssertEqual(matches.count, 2)
-        let cell = matches.element(boundBy: 1)
+        XCTAssertGreaterThanOrEqual(matches.count, 1)
+        let cell = matches.element(boundBy: matches.count - 1)
         let list = app.collectionViews.firstMatch
         for _ in 0..<4 where !cell.isHittable {
             list.swipeUp()

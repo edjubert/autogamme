@@ -5,7 +5,19 @@ import UIKit
 /// pouvoir remettre une archive ouverte à l'import sans passer par SwiftUI.
 @MainActor
 final class AppServices {
-    static let shared = AppServices()
+    static let shared: AppServices = {
+        resetForUITestsIfNeeded()
+        return AppServices()
+    }()
+
+    /// Les tests d'interface repartent d'un état propre : sans cela, les
+    /// morceaux et accordages laissés par un run précédent faussent les
+    /// sélections (plusieurs « Essai UI », accordages en double).
+    private static func resetForUITestsIfNeeded() {
+        guard ProcessInfo.processInfo.arguments.contains("-UITestReset") else { return }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: documents.appendingPathComponent("AutoSheet", isDirectory: true))
+    }
 
     let library = LibraryStore()
     let imports = ImportService()

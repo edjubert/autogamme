@@ -30,6 +30,7 @@ final class ImportFlowUITests: XCTestCase {
 
     func testManualImportThenScoreAndTuner() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-UITestReset"]
         app.launch()
 
         try importScore(in: app)
@@ -68,6 +69,7 @@ final class ImportFlowUITests: XCTestCase {
     /// native se redécoupe et « Les deux » change de sens de séparation.
     func testDetailModesFollowRotation() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-UITestReset"]
         app.launch()
 
         try importScore(in: app)
@@ -163,7 +165,9 @@ final class ImportFlowUITests: XCTestCase {
     }
 
     private func firstTabSystem(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["tabSystem-0"]
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tabSystem-"))
+            .firstMatch
     }
 
     private func allowMicrophoneIfNeeded() {
