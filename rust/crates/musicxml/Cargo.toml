@@ -7,3 +7,7 @@ license.workspace = true
 [dependencies]
 auto-sheet-model = { path = "../model" }
 anyhow.workspace = true
+
+[dev-dependencies]
+auto-sheet-tab = { path = "../tab" }
+serde_json.workspace = true
