@@ -89,6 +89,12 @@ final class Store: ObservableObject {
         generationsDir(for: generation.dirName)
     }
 
+    /// Moteur CLI à appeler : chemin des réglages, sinon celui détecté au
+    /// lancement pour les exports et les regénérations ponctuelles.
+    var engineExecutablePath: String {
+        settings.enginePath.isEmpty ? Self.findEnginePath() : settings.enginePath
+    }
+
     func selectSidebar(_ item: SidebarItem) {
         selectedSidebar = item
         detailGeneration = nil

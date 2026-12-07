@@ -109,7 +109,11 @@ struct DetailView: View {
             }
             .help("Envoyer la génération à l’app iPhone sur le même réseau")
             .sheet(isPresented: $isSharing) {
-                ShareView(generation: generation, directory: store.directory(generation))
+                ShareView(
+                    generation: generation,
+                    directory: store.directory(generation),
+                    enginePath: store.engineExecutablePath
+                )
             }
             Menu {
                 Button("Recalculer la tablature et la partition") {

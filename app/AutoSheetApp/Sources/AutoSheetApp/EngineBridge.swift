@@ -4,6 +4,7 @@ enum EngineError: LocalizedError {
     case engineNotFound(String)
     case launchFailed(Error)
     case processFailed(Process.TerminationReason, Int32, String)
+    case archiveMissing
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +20,8 @@ enum EngineError: LocalizedError {
             let tail = output.split(whereSeparator: \.isNewline).suffix(5).joined(separator: "\n")
             let message = "Le moteur a échoué (\(status))."
             return tail.isEmpty ? message : "\(message)\n\(tail)"
+        case .archiveMissing:
+            return "Le moteur n’a pas produit l’archive .autosheet."
         }
     }
 }
@@ -61,6 +64,14 @@ enum EngineBridge {
     /// Régénère tablature, PDF et MIDI de lecture depuis tablature.json.
     static func renderTab(enginePath: String, directory: URL) async throws {
         try await run(enginePath: enginePath, arguments: ["--render-tab", directory.path])
+    }
+
+    /// Archive `.autosheet` d'une génération, pour le partage natif.
+    static func bundle(enginePath: String, directory: URL, out: URL) async throws {
+        try await run(
+            enginePath: enginePath,
+            arguments: ["--bundle", directory.path, "--bundle-out", out.path]
+        )
     }
 
     /// Liste les chapitres d'une URL via `--chapters`. Toute erreur de
