@@ -97,6 +97,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "auto-sheet-fingering"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "auto-sheet-model",
+]
+
+[[package]]
 name = "auto-sheet-model"
 version = "0.1.0"
 dependencies = [

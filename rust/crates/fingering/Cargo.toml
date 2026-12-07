@@ -1,0 +1,9 @@
+[package]
+name = "auto-sheet-fingering"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+auto-sheet-model = { path = "../model" }
+anyhow.workspace = true
