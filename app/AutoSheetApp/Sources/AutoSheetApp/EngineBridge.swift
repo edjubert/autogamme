@@ -74,16 +74,38 @@ enum EngineBridge {
         )
     }
 
-    /// Liste les chapitres d'une URL via `--chapters`. Toute erreur de
+    /// Liste les chapitres d'une URL via `--chapters --thumbnails`, avec le
+    /// chemin des vignettes JPEG écrites dans `thumbnailsDir`. Toute erreur de
     /// lancement, de sortie ou de décodage donne une liste vide : l'appelant
     /// garde alors le comportement « tout le morceau ».
-    static func chapters(enginePath: String, url: String) async -> [Chapter] {
+    static func chapters(enginePath: String, url: String, thumbnailsDir: URL) async -> [Chapter] {
         do {
-            let data = try await capture(enginePath: enginePath, arguments: ["--chapters", url])
+            let data = try await capture(
+                enginePath: enginePath,
+                arguments: ["--chapters", url, "--thumbnails", thumbnailsDir.path]
+            )
             return try JSONDecoder().decode([Chapter].self, from: data)
         } catch {
             return []
         }
+    }
+
+    /// Dossier de cache des vignettes d'une URL, sous le dossier de données de
+    /// l'app : une empreinte stable par URL pour réutiliser les JPEG d'une
+    /// ouverture de la feuille à l'autre.
+    static func thumbnailsDirectory(for source: String, root: URL) -> URL {
+        root.appendingPathComponent("thumbnails", isDirectory: true)
+            .appendingPathComponent(urlHash(source), isDirectory: true)
+    }
+
+    /// Empreinte FNV-1a 64 bits de l'URL. `hashValue` change à chaque
+    /// lancement : le nom du dossier de cache doit survivre aux redémarrages.
+    static func urlHash(_ source: String) -> String {
+        var value: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in source.utf8 {
+            value = (value ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+        }
+        return String(format: "%016llx", value)
     }
 
     private static func appendTuning(_ tuning: [Int]?, to arguments: inout [String]) {

@@ -4,6 +4,7 @@ import SwiftUI
 struct SearchView: View {
     @EnvironmentObject var store: Store
     @FocusState private var urlFocused: Bool
+    @State private var showsChapters = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -19,33 +20,12 @@ struct SearchView: View {
                 Button("Générer") { generate() }
                     .buttonStyle(.borderedProminent)
                     .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
-                Button("Chapitres") { loadChapters() }
-                    .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isLoadingChapters)
-                    .help("Lister les chapitres de la vidéo")
-            }
-            if store.isLoadingChapters {
-                ProgressView()
-                    .controlSize(.small)
-            }
-            if !store.chapters.isEmpty {
-                Picker("Chapitre", selection: $store.selectedChapterIndex) {
-                    Text("Tout le morceau").tag(Int?.none)
-                    ForEach(store.chapters) { chapter in
-                        Text("\(chapter.index). \(chapter.title) (\(chapter.durationLabel))")
-                            .tag(Int?.some(chapter.index))
-                    }
-                }
-                .frame(maxWidth: 420)
-            }
-            if let note = store.chaptersNote {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Button("Chapitres") { showsChapters = true }
+                    .disabled(store.searchSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
+                    .help("Choisir les chapitres à transcrire")
             }
             if store.isGenerating {
-                ProgressView()
-                Text("Téléchargement, transcription et rendu en cours...")
-                    .foregroundStyle(.secondary)
+                progress
             }
             if let error = store.generationError {
                 Text(error)
@@ -59,6 +39,24 @@ struct SearchView: View {
         .frame(maxWidth: 640)
         .defaultFocus($urlFocused, true)
         .task { urlFocused = true }
+        .sheet(isPresented: $showsChapters) {
+            ChapterSheet()
+                .environmentObject(store)
+        }
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        if let progress = store.generationProgress {
+            ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))
+                .frame(maxWidth: 320)
+            Text("\(progress.done) / \(progress.total) chapitres transcrits")
+                .foregroundStyle(.secondary)
+        } else {
+            ProgressView()
+            Text("Téléchargement, transcription et rendu en cours...")
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func paste() {
@@ -69,10 +67,6 @@ struct SearchView: View {
     }
 
     private func generate() {
-        Task { await store.generate() }
-    }
-
-    private func loadChapters() {
-        Task { await store.loadChapters() }
+        Task { await store.generate(chapters: store.chapterSelection.generationArgument) }
     }
 }
