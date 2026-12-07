@@ -16,19 +16,29 @@ struct TunerView: View {
     @State private var formError = ""
     /// Accordage en cours de modification (nil = création).
     @State private var editingTuningId: String?
+    @State private var showAddForm = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 TunerReadingView(detector: detector)
 
-                Picker("Accordage", selection: $selectedTuningId) {
-                    ForEach(store.tunings) { tuning in
-                        Text(tuning.name).tag(tuning.id)
+                HStack(spacing: 12) {
+                    Picker("Accordage", selection: $selectedTuningId) {
+                        ForEach(store.tunings) { tuning in
+                            Text(tuning.name).tag(tuning.id)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 480)
+                    Button {
+                        resetForm()
+                        showAddForm = true
+                    } label: {
+                        Label("Ajouter un accordage", systemImage: "plus.circle")
+                    }
+                    .help("Créer un accordage personnalisé")
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 480)
 
                 List(store.tunings) { tuning in
                     TuningRowView(
@@ -43,7 +53,10 @@ struct TunerView: View {
                 }
                 .frame(height: 140)
 
-                DisclosureGroup(editingTuningId == nil ? "Ajouter un accordage" : "Modifier l’accordage") {
+                DisclosureGroup(
+                    editingTuningId == nil ? "Ajouter un accordage" : "Modifier l’accordage",
+                    isExpanded: $showAddForm
+                ) {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("Nom (ex. Drop D)", text: $newName)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 60))], spacing: 8) {
