@@ -1,0 +1,411 @@
+{
+  "schema": "auto-sheet/hand-position-observations/1",
+  "purpose": "contraintes de position de main gauche pour l'optimiseur de doigté, pas une transcription",
+  "source": {
+    "video": "https://www.youtube.com/watch?v=S3GhCOWuHjY (Thu Le, Porro), 1920x1080, 25 fps",
+    "reference_timestamp_s": 119.0,
+    "frame_size": [
+      1920,
+      1080
+    ],
+    "sampling_fps": 3.0,
+    "calibration": "calibration.json",
+    "drift_compensation": true,
+    "hand_model": "mediapipe HandLandmarker (hand_landmarker.task, float16)"
+  },
+  "summary": {
+    "gate": {
+      "u_min": -0.05,
+      "u_max": 1.35,
+      "v_centroid_min": -0.5,
+      "v_centroid_max": 1.5,
+      "v_tip_min": -1.0,
+      "v_tip_max": 2.0,
+      "on_neck_min": 0.25
+    },
+    "frames": 322,
+    "detection_rate_any_hand": 1.0,
+    "detection_rate_two_hands": 0.8975,
+    "plausible_fretting_hand_rate": 0.9099,
+    "inside_neck_rate": 0.9215,
+    "fret_median": 6.269,
+    "fret_p05": 0.947,
+    "fret_p95": 9.46,
+    "frame_to_frame_abs_delta_median": 0.226,
+    "frame_to_frame_abs_delta_p95": 3.21,
+    "fret_mad_overall": 1.453,
+    "share_of_frames_within_half_fret_of_previous": 0.702,
+    "index_tip_vs_centroid_median_gap_fret": 0.874,
+    "index_tip_vs_fingertips_median_gap_fret": 1.196,
+    "drift_px_median": 50.93,
+    "drift_px_max": 95.93
+  },
+  "_excerpt": "6 observations consécutives (t ~ 59-61 s, main près du sillet) et 1 frame sans observation exploitable (frame 94 : seule la main qui pince est détectée), extraites de out/observations.json ; les windows sont les 4 premières du fichier complet.",
+  "observations": [
+    {
+      "time_s": 31.0,
+      "frame_index": 94,
+      "n_hands": 1,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9956,
+          "centroid_px": [
+            1012.3,
+            769.1
+          ],
+          "fret_index_tip": 27.237,
+          "fret_centroid": 30.993,
+          "fret_fingertips": 30.51,
+          "fret_index_middle": 28.157,
+          "v": -1.46,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        }
+      ],
+      "drift_px": 68.67,
+      "drift_inliers": 317
+    },
+    {
+      "time_s": 59.0,
+      "frame_index": 178,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9869,
+          "centroid_px": [
+            991.2,
+            774.0
+          ],
+          "fret_index_tip": 27.601,
+          "fret_centroid": 30.371,
+          "fret_fingertips": 29.666,
+          "fret_index_middle": 28.02,
+          "v": -1.502,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.998,
+          "centroid_px": [
+            1436.3,
+            338.0
+          ],
+          "fret_index_tip": 0.882,
+          "fret_centroid": 1.756,
+          "fret_fingertips": 1.994,
+          "fret_index_middle": 1.323,
+          "v": 0.849,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 0.882,
+        "fret_centroid": 1.756,
+        "fret_fingertips": 1.994,
+        "fret_index_middle": 1.323,
+        "u_real": 0.09929,
+        "v": 0.849,
+        "inside_neck": true
+      },
+      "confidence": 0.998,
+      "drift_px": 59.75,
+      "drift_inliers": 146
+    },
+    {
+      "time_s": 59.3333,
+      "frame_index": 179,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9915,
+          "centroid_px": [
+            972.1,
+            757.7
+          ],
+          "fret_index_tip": 27.087,
+          "fret_centroid": 30.53,
+          "fret_fingertips": 29.641,
+          "fret_index_middle": 27.789,
+          "v": -1.867,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.9946,
+          "centroid_px": [
+            1448.4,
+            317.5
+          ],
+          "fret_index_tip": 0.593,
+          "fret_centroid": 1.185,
+          "fret_fingertips": 1.46,
+          "fret_index_middle": 1.045,
+          "v": 0.849,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 0.593,
+        "fret_centroid": 1.185,
+        "fret_fingertips": 1.46,
+        "fret_index_middle": 1.045,
+        "u_real": 0.06736,
+        "v": 0.849,
+        "inside_neck": true
+      },
+      "confidence": 0.9946,
+      "drift_px": 59.64,
+      "drift_inliers": 168
+    },
+    {
+      "time_s": 59.6667,
+      "frame_index": 180,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.993,
+          "centroid_px": [
+            969.9,
+            765.5
+          ],
+          "fret_index_tip": 26.754,
+          "fret_centroid": 31.669,
+          "fret_fingertips": 29.885,
+          "fret_index_middle": 27.801,
+          "v": -1.846,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.9959,
+          "centroid_px": [
+            1447.6,
+            315.4
+          ],
+          "fret_index_tip": 0.985,
+          "fret_centroid": 1.2,
+          "fret_fingertips": 1.609,
+          "fret_index_middle": 1.361,
+          "v": 0.809,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 0.985,
+        "fret_centroid": 1.2,
+        "fret_fingertips": 1.609,
+        "fret_index_middle": 1.361,
+        "u_real": 0.1106,
+        "v": 0.809,
+        "inside_neck": true
+      },
+      "confidence": 0.9959,
+      "drift_px": 61.03,
+      "drift_inliers": 154
+    },
+    {
+      "time_s": 60.0,
+      "frame_index": 181,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9853,
+          "centroid_px": [
+            981.7,
+            769.3
+          ],
+          "fret_index_tip": 28.851,
+          "fret_centroid": 31.124,
+          "fret_fingertips": 31.428,
+          "fret_index_middle": 29.605,
+          "v": -1.655,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.9948,
+          "centroid_px": [
+            1448.7,
+            323.5
+          ],
+          "fret_index_tip": 0.917,
+          "fret_centroid": 1.293,
+          "fret_fingertips": 1.778,
+          "fret_index_middle": 1.274,
+          "v": 0.857,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 0.917,
+        "fret_centroid": 1.293,
+        "fret_fingertips": 1.778,
+        "fret_index_middle": 1.274,
+        "u_real": 0.10317,
+        "v": 0.857,
+        "inside_neck": true
+      },
+      "confidence": 0.9948,
+      "drift_px": 62.05,
+      "drift_inliers": 189
+    },
+    {
+      "time_s": 60.3333,
+      "frame_index": 182,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9918,
+          "centroid_px": [
+            994.5,
+            771.3
+          ],
+          "fret_index_tip": 27.576,
+          "fret_centroid": 30.516,
+          "fret_fingertips": 30.361,
+          "fret_index_middle": 28.36,
+          "v": -1.478,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.9941,
+          "centroid_px": [
+            1448.4,
+            325.2
+          ],
+          "fret_index_tip": 0.823,
+          "fret_centroid": 1.401,
+          "fret_fingertips": 1.771,
+          "fret_index_middle": 1.288,
+          "v": 0.808,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 0.823,
+        "fret_centroid": 1.401,
+        "fret_fingertips": 1.771,
+        "fret_index_middle": 1.288,
+        "u_real": 0.09283,
+        "v": 0.808,
+        "inside_neck": true
+      },
+      "confidence": 0.9941,
+      "drift_px": 64.46,
+      "drift_inliers": 175
+    },
+    {
+      "time_s": 60.6667,
+      "frame_index": 183,
+      "n_hands": 2,
+      "hands": [
+        {
+          "mediapipe_label": "Right",
+          "mediapipe_score": 0.9954,
+          "centroid_px": [
+            1006.5,
+            749.9
+          ],
+          "fret_index_tip": 25.888,
+          "fret_centroid": 27.717,
+          "fret_fingertips": 27.931,
+          "fret_index_middle": 26.538,
+          "v": -1.474,
+          "on_neck": 0.0,
+          "inside_neck": false,
+          "plausible": false
+        },
+        {
+          "mediapipe_label": "Left",
+          "mediapipe_score": 0.9965,
+          "centroid_px": [
+            1446.9,
+            328.7
+          ],
+          "fret_index_tip": 1.007,
+          "fret_centroid": 1.647,
+          "fret_fingertips": 1.877,
+          "fret_index_middle": 1.429,
+          "v": 0.81,
+          "on_neck": 0.905,
+          "inside_neck": true,
+          "plausible": true
+        }
+      ],
+      "position": {
+        "fret": 1.007,
+        "fret_centroid": 1.647,
+        "fret_fingertips": 1.877,
+        "fret_index_middle": 1.429,
+        "u_real": 0.11297,
+        "v": 0.81,
+        "inside_neck": true
+      },
+      "confidence": 0.9965,
+      "drift_px": 62.34,
+      "drift_inliers": 158
+    }
+  ],
+  "windows": [
+    {
+      "start_s": 13.0,
+      "end_s": 13.667,
+      "support": 3,
+      "fret_median": 6.725,
+      "fret_mad": 0.016,
+      "confidence_mean": 0.989
+    },
+    {
+      "start_s": 14.0,
+      "end_s": 14.667,
+      "support": 3,
+      "fret_median": 6.858,
+      "fret_mad": 0.055,
+      "confidence_mean": 0.995
+    },
+    {
+      "start_s": 15.0,
+      "end_s": 15.667,
+      "support": 3,
+      "fret_median": 6.92,
+      "fret_mad": 0.009,
+      "confidence_mean": 0.994
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 16.667,
+      "support": 3,
+      "fret_median": 6.683,
+      "fret_mad": 0.065,
+      "confidence_mean": 0.994
+    }
+  ]
+}
