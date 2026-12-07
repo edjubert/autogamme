@@ -8,12 +8,12 @@ Python reste la référence de comportement tant que la parité n'est pas valid�
 | Crate | Rôle | État |
 | --- | --- | --- |
 | `model` | contrat partagé : grille, notes, MIDI, manifeste, `tablature.json` | fait |
-| `tab` | attribution cordes/frettes, tablature ASCII | en cours |
-| `render` | PDF de tablature, MIDI de lecture | en cours |
-| `musicxml` | partition MusicXML sans music21 | en cours |
+| `tab` | attribution cordes/frettes, tablature ASCII | fait |
+| `render` | PDF de tablature, MIDI de lecture | fait |
+| `musicxml` | partition MusicXML sans music21 | fait |
 | `audio` | décodage, beats, mesure | fait |
-| `transcribe` | HCQT + Basic Pitch ONNX | en cours |
-| `cli` | orchestration `auto_sheet` | à faire (vague d'intégration) |
+| `transcribe` | Basic Pitch ONNX (CQT incluse dans le graphe) | fait |
+| `cli` | orchestration `auto_sheet` | fait |
 
 ## Commandes
 
@@ -38,3 +38,11 @@ Chaque crate teste sa sortie contre ces fichiers.
 
 `crates/transcribe/assets/nmp.onnx` : Basic Pitch (Spotify, Apache 2.0),
 embarqué dans le binaire.
+
+## Notes
+
+- Le modèle ONNX contient le CQT et le HarmonicStacking : l'entrée est l'audio
+  brut, aucun prétraitement HCQT à recoder.
+- `ort` est épinglé à `=2.0.0-rc.10` (ONNX Runtime 1.22) : les binaires plus
+  récents (coreml) dérivent numériquement et font échouer une note de la fixture.
+- `partition.svg` passe par le binaire `verovio` (Homebrew) quand il est présent.

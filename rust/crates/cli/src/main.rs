@@ -164,7 +164,7 @@ fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override
         println!("Transcription de {} ...", audio.display());
         let samples = auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE)?;
         let midi_notes = auto_sheet_transcribe::transcribe(&samples, SAMPLE_RATE)?;
-        let (grid, beats_per_bar) = rhythm(&samples);
+        let (grid, beats_per_bar) = rhythm(&samples, &midi_notes);
         let tuning = tuning.unwrap_or(STANDARD_TUNING);
         let notes = extract_notes(&midi_notes, &tuning, &grid);
         let bpm = grid.tempo_bpm(None);
@@ -212,11 +212,16 @@ fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override
     }
 }
 
-fn rhythm(samples: &[f32]) -> (Grid, u8) {
-    match analyse_rhythm(samples, SAMPLE_RATE) {
-        Some(analysis) => (Grid::from_beats(analysis.beats), analysis.meter),
-        None => (Grid::uniform(0.25), 4),
+fn rhythm(samples: &[f32], midi_notes: &[MidiNote]) -> (Grid, u8) {
+    if let Some(analysis) = analyse_rhythm(samples, SAMPLE_RATE) {
+        return (Grid::from_beats(analysis.beats), analysis.meter);
     }
+    // Repli identique au moteur Python : grille uniforme déduite des attaques MIDI.
+    let onsets: Vec<f64> = midi_notes.iter().map(|note| note.start).collect();
+    (
+        Grid::uniform(auto_sheet_tab::estimate_cell_duration(&onsets)),
+        4,
+    )
 }
 
 fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
@@ -431,10 +436,20 @@ fn rerender(directory: &Path, tuning: Option<Tuning>) -> Result<()> {
         .filter(|path| path.is_file())
     {
         Some(audio) => match auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE) {
-            Ok(samples) => rhythm(&samples),
-            Err(_) => (Grid::uniform(0.25), manifest.beats_per_bar.unwrap_or(4)),
+            Ok(samples) => rhythm(&samples, &midi_notes),
+            Err(_) => (
+                Grid::uniform(auto_sheet_tab::estimate_cell_duration(
+                    &midi_notes.iter().map(|note| note.start).collect::<Vec<_>>(),
+                )),
+                manifest.beats_per_bar.unwrap_or(4),
+            ),
         },
-        None => (Grid::uniform(0.25), manifest.beats_per_bar.unwrap_or(4)),
+        None => (
+            Grid::uniform(auto_sheet_tab::estimate_cell_duration(
+                &midi_notes.iter().map(|note| note.start).collect::<Vec<_>>(),
+            )),
+            manifest.beats_per_bar.unwrap_or(4),
+        ),
     };
     let notes = extract_notes(&midi_notes, &tuning, &grid);
     let bpm = grid.tempo_bpm(None);

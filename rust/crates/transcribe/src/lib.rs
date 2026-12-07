@@ -9,7 +9,7 @@
 //!
 //! Le décodage reproduit `basic_pitch.note_creation.output_to_notes_polyphonic` :
 //! onsets inférés depuis les frames, maxima locaux stricts, seuils onset 0,5 /
-//! frame 0,3, longueur minimale 58 ms, puis le « melodia trick ». Les instants
+//! frame 0,3, longueur minimale 127,7 ms (défaut de basic_pitch 0.4), puis le « melodia trick ». Les instants
 //! suivent `model_frames_to_time` (décalage de fenêtre + offset d'alignement).
 //!
 //! Références : `src/auto_sheet/transcribe.py` (moteur Python, via la librairie
@@ -57,7 +57,7 @@ pub const ONSET_THRESHOLD: f32 = 0.5;
 /// Seuil d'activation des frames (note tenue).
 pub const FRAME_THRESHOLD: f32 = 0.3;
 /// Longueur minimale d'une note, en millisecondes.
-pub const MIN_NOTE_LENGTH_MS: f64 = 58.0;
+pub const MIN_NOTE_LENGTH_MS: f64 = 127.7;
 /// Nombre de frames consécutives sous le seuil avant de couper une note.
 pub const ENERGY_TOLERANCE: usize = 11;
 
