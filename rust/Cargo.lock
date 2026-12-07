@@ -104,6 +104,7 @@ dependencies = [
  "anyhow",
  "auto-sheet-model",
  "auto-sheet-tab",
+ "serde_json",
 ]
 
 [[package]]

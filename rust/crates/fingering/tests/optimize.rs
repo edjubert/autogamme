@@ -174,6 +174,29 @@ fn empty_input_returns_empty() {
 }
 
 #[test]
+fn hand_covers_its_position_upwards_only() {
+    // Fa5 n'a que les frettes 13 et 18 ; avec une main qui couvrirait aussi vers
+    // le bas, le fa3 resterait en case 7 et l'attaque tiendrait dans un écart de
+    // six cases. Avec une main qui ne couvre que vers le haut, il doit monter en
+    // douzième pour tenir sous la même main.
+    let tuning = STANDARD_TUNING;
+    let options = FingeringOptions::default();
+    let notes = vec![note(0, 52, 1, 7), note(0, 77, 5, 13)];
+
+    let optimized = optimize(&notes, &tuning, &options);
+    let frets: Vec<i32> = optimized.iter().map(|note| note.fret).collect();
+    let spread = frets.iter().max().unwrap() - frets.iter().min().unwrap();
+    assert!(
+        spread <= options.max_span,
+        "écart de {spread} cases entre {frets:?}, au-delà de {}",
+        options.max_span
+    );
+    for note in &optimized {
+        assert_eq!(note.pitch, tuning[note.string] + note.fret);
+    }
+}
+
+#[test]
 fn non_standard_tuning_stays_consistent() {
     // Accordage de Koyunbaba : Ré La Ré La Ré Fa.
     let tuning: Tuning = [38, 45, 50, 57, 62, 65];

@@ -15,26 +15,34 @@
 //! Le coût est une somme de termes, à minimiser par programmation dynamique.
 //! L'ordre de grandeur voulu est : frette haute < écart à la position <
 //! déplacement de main. Une note peut donc monter d'une case pour épargner un
-//! déplacement, mais pas pour épargner un dixième de case.
+//! déplacement, mais pas pour épargner un dixième de case. Au-delà de la
+//! douzième case la hauteur devient prohibitrice : franchir la jonction du corps
+//! ne doit jamais se décider pour gagner du déplacement.
 //!
 //! - `position_shift_cost` (1,0) par case de déplacement de la main entre deux
 //!   attaques. Les cases sans attaque ne coûtent rien : la main se déplace
 //!   pendant les silences.
-//! - `GAP_COST` (0,6) par case d'écart entre la position de main `p` et la
-//!   frette `f` effectivement jouée. Pénalité croissante : à écart comparable,
-//!   la position la plus proche des frettes jouées gagne.
-//! - `HIGH_FRET_COST` (0,15) par frette au-dessus de la corde à vide. Départage
+//! - `gap_cost` (0,6) par case d'écart entre la position de main `p` et la
+//!   frette `f` effectivement jouée, l'écart valant `f - p` : la pénalité
+//!   croît à mesure que la note s'éloigne du bas de la main.
+//! - `high_fret_cost` (0,3) par frette au-dessus de la corde à vide. Départage
 //!   deux cordes pour une même hauteur et freine la dérive vers les positions
 //!   hautes, sans peser plus qu'un déplacement.
-//! - `CROSS_STRING_COST` (0,8) par corde croisée : une note plus grave placée
+//! - `high_fret_barrier_cost` (24) par case au carré au-delà de
+//!   `high_fret_barrier` (12) : une note à la treizième case coûte 24, une note
+//!   à la quinzième 144, soit plus qu'un aller-retour de main de bout en bout du
+//!   manche. Le mur reste franchissable quand la hauteur n'a pas d'autre
+//!   lecture, jamais pour épargner un déplacement.
+//! - `cross_string_cost` (0,8) par corde croisée : une note plus grave placée
 //!   sur une corde plus aiguë qu'une note plus aiguë de la même attaque.
 //! - `-open_string_bonus` par corde à vide.
 //! - `IMPOSSIBLE_COST` (100) quand une note n'a aucune corde disponible : elle
 //!   est alors conservée telle quelle (repli sur l'attribution d'entrée).
 //!
 //! Contraintes dures : `0 <= frette <= max_fret`, et pour une note frettée
-//! `|frette - position| <= max_span`. Les cordes à vide échappent à la
-//! contrainte d'écart, la main n'ayant pas à les atteindre.
+//! `position <= frette <= position + max_span`. Une main en position `p` couvre
+//! les frettes `p` à `p + max_span`, pas la symétrie `p - max_span`. Les cordes
+//! à vide échappent à la contrainte d'écart, la main n'ayant pas à les atteindre.
 //!
 //! # Algorithme
 //!
@@ -48,7 +56,8 @@
 //!
 //! Les harmoniques gardent leur corde et leur frette : leur position est une
 //! propriété du geste, pas un choix. Elles ne contraignent pas la position
-//! (seul leur écart est facturé), pour ne pas invalider une attaque entière.
+//! (leur écart est facturé en valeur absolue), pour ne pas invalider une attaque
+//! entière.
 
 use std::collections::BTreeMap;
 
@@ -56,7 +65,7 @@ use auto_sheet_model::{TabNote, Tuning};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FingeringOptions {
-    /// Écart maximal entre la position de main et la frette jouée.
+    /// Écart maximal entre le bas de la main et la frette jouée.
     pub max_span: i32,
     /// Frette maximale acceptée.
     pub max_fret: i32,
@@ -64,6 +73,16 @@ pub struct FingeringOptions {
     pub position_shift_cost: f64,
     /// Bonus pour une corde à vide.
     pub open_string_bonus: f64,
+    /// Coût par case d'écart entre le bas de la main et la frette jouée.
+    pub gap_cost: f64,
+    /// Coût par frette au-dessus de la corde à vide.
+    pub high_fret_cost: f64,
+    /// Coût d'une note grave posée sur une corde plus aiguë qu'une note aiguë.
+    pub cross_string_cost: f64,
+    /// Frette au-delà de laquelle la hauteur coûte quadratiquement plus cher.
+    pub high_fret_barrier: i32,
+    /// Coefficient quadratique de la pénalité au-delà de la barrière.
+    pub high_fret_barrier_cost: f64,
 }
 
 impl Default for FingeringOptions {
@@ -73,17 +92,20 @@ impl Default for FingeringOptions {
             max_fret: 19,
             position_shift_cost: 1.0,
             open_string_bonus: 0.5,
+            gap_cost: 0.6,
+            high_fret_cost: 0.3,
+            cross_string_cost: 0.8,
+            high_fret_barrier: 12,
+            high_fret_barrier_cost: 24.0,
         }
     }
 }
 
-/// Coût par case d'écart entre la position de main et la frette jouée.
-const GAP_COST: f64 = 0.6;
-/// Coût par frette au-dessus de la corde à vide.
-const HIGH_FRET_COST: f64 = 0.15;
-/// Coût d'une corde croisée (grave sur une corde aiguë, et inversement).
-const CROSS_STRING_COST: f64 = 0.8;
 /// Coût d'une note laissée à son attribution d'entrée, faute de corde.
+///
+/// Volontairement modéré : quand la transcription lit une attaque trop large
+/// pour une main (un La5 isolé au-dessus d'un accord en case 7), conserver la
+/// note coûte moins que de déplacer tout l'accord au-delà de la barrière.
 const IMPOSSIBLE_COST: f64 = 100.0;
 
 /// Note d'une attaque, avec son attribution d'entrée.
@@ -208,6 +230,7 @@ fn plan_attack(
             notes,
             candidates: &candidates,
             strings,
+            cross_string_cost: options.cross_string_cost,
             best: None,
         };
         let mut placed = Vec::with_capacity(notes.len());
@@ -247,9 +270,12 @@ fn candidates(
 ) -> Vec<Candidate> {
     if note.harmonic {
         // Frette figée : l'écart à la main est facturé, jamais interdit.
-        let high = HIGH_FRET_COST * note.fret as f64;
-        let gap = GAP_COST * (note.fret - position).abs() as f64;
-        return vec![(note.string, note.fret, high + gap)];
+        let gap = options.gap_cost * (note.fret - position).abs() as f64;
+        return vec![(
+            note.string,
+            note.fret,
+            height_cost(note.fret, options) + gap,
+        )];
     }
     let mut list = Vec::with_capacity(tuning.len());
     for (string, open) in tuning.iter().enumerate() {
@@ -261,20 +287,32 @@ fn candidates(
     list
 }
 
+/// Coût d'une frette, hors contrainte de main.
+///
+/// La hauteur coûte linéairement, puis quadratiquement au-delà de la barrière :
+/// passer la douzième case par substitution de corde ne doit pas être gratuit,
+/// alors qu'une note déjà haute n'a pas d'alternative.
+fn height_cost(fret: i32, options: &FingeringOptions) -> f64 {
+    let beyond = (fret - options.high_fret_barrier).max(0) as f64;
+    options.high_fret_cost * fret as f64 + options.high_fret_barrier_cost * beyond * beyond
+}
+
 /// Coût d'une note frettée à une frette donnée, `None` si injouable.
+///
+/// La main en position `position` couvre `position..=position + max_span` : une
+/// frette sous la position est hors d'atteinte, une frette au-dessus du pouce
+/// aussi.
 fn fretted_cost(fret: i32, position: i32, options: &FingeringOptions) -> Option<f64> {
     if !(0..=options.max_fret).contains(&fret) {
         return None;
     }
-    let high = HIGH_FRET_COST * fret as f64;
     if fret == 0 {
-        return Some(high - options.open_string_bonus);
+        return Some(height_cost(fret, options) - options.open_string_bonus);
     }
-    let gap = (fret - position).abs();
-    if gap > options.max_span {
+    if fret < position || fret > position + options.max_span {
         return None;
     }
-    Some(high + GAP_COST * gap as f64)
+    Some(height_cost(fret, options) + options.gap_cost * (fret - position) as f64)
 }
 
 /// Recherche exhaustive élaguée de l'affectation corde/frette d'une attaque.
@@ -285,6 +323,7 @@ struct Searcher<'a> {
     notes: &'a [AttackNote],
     candidates: &'a [Vec<Candidate>],
     strings: usize,
+    cross_string_cost: f64,
     best: Option<(f64, Vec<(usize, i32)>)>,
 }
 
@@ -305,7 +344,7 @@ impl Searcher<'_> {
             if mask & bit != 0 {
                 continue;
             }
-            let cross = crossing_cost(self.notes, placed, index, *string);
+            let cross = self.crossing_cost(placed, index, *string);
             placed.push((*string, *fret));
             self.search(index + 1, mask | bit, placed, cost + extra + cross);
             placed.pop();
@@ -320,7 +359,7 @@ impl Searcher<'_> {
             .iter()
             .all(|(string, _, _)| mask & (1_u32 << string) != 0);
         if note_has_no_place || remaining > free {
-            let cross = crossing_cost(self.notes, placed, index, note.string);
+            let cross = self.crossing_cost(placed, index, note.string);
             placed.push((note.string, note.fret));
             self.search(
                 index + 1,
@@ -331,24 +370,20 @@ impl Searcher<'_> {
             placed.pop();
         }
     }
-}
 
-/// Coût des cordes croisées introduites par une corde donnée.
-///
-/// Les notes déjà fixées sont plus aiguës (ordre décroissant) : poser la note
-/// courante sur une corde plus aiguë qu'une note plus aiguë croise les doigts.
-fn crossing_cost(
-    notes: &[AttackNote],
-    placed: &[(usize, i32)],
-    index: usize,
-    string: usize,
-) -> f64 {
-    let crossings = placed
-        .iter()
-        .enumerate()
-        .filter(|(other, (other_string, _))| {
-            notes[*other].pitch > notes[index].pitch && *other_string < string
-        })
-        .count();
-    crossings as f64 * CROSS_STRING_COST
+    /// Coût des cordes croisées introduites par une corde donnée.
+    ///
+    /// Les notes déjà fixées sont plus aiguës (ordre décroissant) : poser la
+    /// note courante sur une corde plus aiguë qu'une note plus aiguë croise les
+    /// doigts.
+    fn crossing_cost(&self, placed: &[(usize, i32)], index: usize, string: usize) -> f64 {
+        let crossings = placed
+            .iter()
+            .enumerate()
+            .filter(|(other, (other_string, _))| {
+                self.notes[*other].pitch > self.notes[index].pitch && *other_string < string
+            })
+            .count();
+        crossings as f64 * self.cross_string_cost
+    }
 }
