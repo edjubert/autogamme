@@ -16,3 +16,6 @@ Générés avec le moteur Python du dépôt ; ne pas les modifier à la main.
 - `guitar_chord.wav` : accord Mi2 + La2 + Ré3 (1,5 s), notes de référence dans
   `expected_guitar_chord_notes.json` (4 notes détectées par Basic Pitch).
 - `expected_sine_440_notes.json` : La4 détecté par Basic Pitch sur la sinusoïde.
+- `click_subdiv.wav` : clics à 120 BPM avec une subdivision à 240 (clics toutes
+  les 0,25 s, accents sur les temps). Le beat tracker doit renvoyer 120 BPM
+  (intervalles ~0,5 s), pas 240 : c'est le test d'octave rythmique.
