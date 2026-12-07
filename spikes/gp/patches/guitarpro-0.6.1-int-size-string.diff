@@ -1,0 +1,25 @@
+--- a/src/io/primitive.rs
++++ b/src/io/primitive.rs
+@@ -126,7 +126,11 @@
+ /// Read length of the string stored in 1 integer and followed by character bytes.
+ pub(crate) fn read_int_size_string(data: &[u8], seek: &mut usize) -> GpResult<String> {
+     let size = read_int(data, seek)?.to_usize_gp("string size")?;
+-    read_string(data, seek, size, None)
++    if size == 0 {
++        return Ok(String::new());
++    }
++    read_byte(data, seek)?;
++    read_string(data, seek, size - 1, None)
+ }
+ 
+ /// Read length of the string increased by 1 and stored in 1 integer followed by length of the string in 1 byte and finally followed by character bytes.
+@@ -289,7 +293,8 @@
+ 
+ pub(crate) fn write_int_size_string(data: &mut Vec<u8>, value: &str) {
+     let encoded = encode_windows1252(value);
+-    write_i32(data, encoded.len() as i32);
++    write_i32(data, encoded.len() as i32 + 1);
++    write_byte(data, encoded.len() as u8);
+     data.extend(encoded.iter());
+ }
+ 
