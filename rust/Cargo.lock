@@ -91,7 +91,9 @@ dependencies = [
  "auto-sheet-tab",
  "auto-sheet-transcribe",
  "clap",
+ "midly",
  "serde_json",
+ "time",
 ]
 
 [[package]]

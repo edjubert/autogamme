@@ -1,16 +1,30 @@
 //! CLI auto_sheet : génération, rerender et rendu depuis tablature.json.
-//!
-//! Options attendues (mêmes noms que le moteur Python) :
-//!   auto_sheet <source> [--out DIR] [--title T] [--tuning D2,A2,...]
-//!                         [--detect-harmonics]
-//!   auto_sheet --rerender DIR [--tuning ...] [--detect-harmonics]
-//!   auto_sheet --render-tab DIR
-//! Sorties : audio, transcription.mid, lecture.mid, partition.musicxml,
-//! partition.svg (via le binaire verovio si présent), tablature.tab,
-//! tablature.pdf, tablature.json, manifest.json.
 
-use anyhow::Result;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{bail, Context, Result};
+use auto_sheet_model::{
+    read_midi, Grid, Manifest, ManifestFiles, MidiNote, TabDocument, TabDocumentNote, TabNote,
+    Tuning, STANDARD_TUNING,
+};
+use auto_sheet_tab::extract_notes;
 use clap::Parser;
+
+const SAMPLE_RATE: u32 = 22050;
+const PRODUCT_NAMES: [&str; 9] = [
+    "transcription.mid",
+    "lecture.mid",
+    "partition.musicxml",
+    "tablature.tab",
+    "partition.svg",
+    "tablature.pdf",
+    "tablature.json",
+    "manifest.json",
+    "audio.wav",
+];
 
 #[derive(Parser, Debug)]
 #[command(name = "auto_sheet", version, about = "Transcription guitare -> partition et tablature")]
@@ -19,7 +33,7 @@ struct Cli {
     source: Option<String>,
     /// Dossier de sortie
     #[arg(long, default_value = "output")]
-    out: std::path::PathBuf,
+    out: PathBuf,
     /// Titre à utiliser dans le manifeste et la partition
     #[arg(long)]
     title: Option<String>,
@@ -28,16 +42,574 @@ struct Cli {
     tuning: Option<String>,
     /// Régénère une génération existante avec le nouvel accordage
     #[arg(long)]
-    rerender: Option<std::path::PathBuf>,
+    rerender: Option<PathBuf>,
     /// Régénère tablature, PDF et MIDI depuis tablature.json
     #[arg(long)]
-    render_tab: Option<std::path::PathBuf>,
-    /// Marque les notes au spectre quasi harmonique (◇)
+    render_tab: Option<PathBuf>,
+    /// Marque les notes au spectre quasi harmonique (non porté en Rust)
     #[arg(long)]
     detect_harmonics: bool,
 }
 
 fn main() -> Result<()> {
-    let _cli = Cli::parse();
-    todo!("orchestration : voir src/auto_sheet/cli.py")
+    let cli = Cli::parse();
+    let tuning = match cli.tuning.as_deref() {
+        Some(value) => Some(parse_tuning(value)?),
+        None => None,
+    };
+    if cli.detect_harmonics {
+        eprintln!("--detect-harmonics : détection non portée en Rust, option ignorée.");
+    }
+    if let Some(directory) = cli.render_tab.as_deref() {
+        return render_tab(directory);
+    }
+    if let Some(directory) = cli.rerender.as_deref() {
+        return rerender(directory, tuning);
+    }
+    let source = cli
+        .source
+        .context("source requise (URL ou fichier audio)")?;
+    generate(&source, &cli.out, tuning, cli.title.as_deref())
+}
+
+/// Parse un accordage « D2,A2,D3,A3,D4,F4 » (notes ou hauteurs MIDI).
+fn parse_tuning(value: &str) -> Result<Tuning> {
+    let parts: Vec<&str> = value.split(',').map(str::trim).filter(|p| !p.is_empty()).collect();
+    if parts.len() != 6 {
+        bail!("--tuning attend 6 hauteurs, de la corde grave à l'aiguë");
+    }
+    let mut tuning = STANDARD_TUNING;
+    for (index, part) in parts.iter().enumerate() {
+        tuning[index] = if let Ok(midi) = part.parse::<i32>() {
+            midi
+        } else {
+            note_to_midi(part)?
+        };
+    }
+    Ok(tuning)
+}
+
+fn note_to_midi(value: &str) -> Result<i32> {
+    let mut chars = value.chars();
+    let letter = chars
+        .next()
+        .context("note vide")?
+        .to_ascii_uppercase();
+    let mut semitone = match letter {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => bail!("note invalide : {value}"),
+    };
+    let rest: String = chars.collect();
+    let mut rest = rest.as_str();
+    while let Some(first) = rest.chars().next() {
+        match first {
+            '#' => {
+                semitone += 1;
+                rest = &rest[1..];
+            }
+            'b' => {
+                semitone -= 1;
+                rest = &rest[1..];
+            }
+            _ => break,
+        }
+    }
+    let octave: i32 = rest
+        .parse()
+        .with_context(|| format!("octave invalide dans {value}"))?;
+    Ok((octave + 1) * 12 + semitone)
+}
+
+fn generate(source: &str, out_dir: &Path, tuning: Option<Tuning>, title_override: Option<&str>) -> Result<()> {
+    let is_url = source.starts_with("http://") || source.starts_with("https://");
+    let staging = staging_dir(out_dir)?;
+    let result = (|| {
+        let (audio, title) = if is_url {
+            let audio = download_audio(source, &staging)?;
+            let title = fetch_title(source).unwrap_or_else(|| source.to_string());
+            (audio, title)
+        } else {
+            let source_path = Path::new(source);
+            if !source_path.is_file() {
+                bail!("fichier audio introuvable : {}", source_path.display());
+            }
+            let mut name = source_path
+                .file_name()
+                .context("nom de fichier invalide")?
+                .to_os_string();
+            if PRODUCT_NAMES.contains(&name.to_string_lossy().as_ref()) {
+                name = format!("audio-{}", name.to_string_lossy()).into();
+            }
+            let audio = staging.join(name);
+            fs::copy(source_path, &audio)
+                .with_context(|| format!("copie de {}", source_path.display()))?;
+            let title = title_override
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    source_path
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().to_string())
+                        .unwrap_or_else(|| source.to_string())
+                });
+            (audio, title)
+        };
+
+        println!("Transcription de {} ...", audio.display());
+        let samples = auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE)?;
+        let midi_notes = auto_sheet_transcribe::transcribe(&samples, SAMPLE_RATE)?;
+        let (grid, beats_per_bar) = rhythm(&samples);
+        let tuning = tuning.unwrap_or(STANDARD_TUNING);
+        let notes = extract_notes(&midi_notes, &tuning, &grid);
+        let bpm = grid.tempo_bpm(None);
+
+        let paths = render_outputs(
+            &staging,
+            &notes,
+            &midi_notes,
+            &grid,
+            &tuning,
+            &title,
+            bpm,
+            beats_per_bar,
+        )?;
+        let manifest = Manifest {
+            source: source.to_string(),
+            title,
+            created_at: now_rfc3339(),
+            files: paths,
+            cell_ms: round1(60000.0 / (bpm * 4.0)),
+            note_count: notes.len(),
+            bpm: Some(round1(bpm)),
+            tuning: Some(tuning.to_vec()),
+            beats: grid.beats.clone(),
+            beats_per_bar: Some(beats_per_bar),
+            harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
+        };
+        write_manifest(&staging, &manifest)?;
+        Ok((staging.clone(), manifest))
+    })();
+
+    match result {
+        Ok((staging, manifest)) => {
+            publish(out_dir, &staging)?;
+            println!("Terminé. Fichiers produits dans {} :", out_dir.display());
+            for name in manifest_names(&manifest) {
+                println!("  - {}", out_dir.join(name).display());
+            }
+            Ok(())
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            Err(error)
+        }
+    }
+}
+
+fn rhythm(samples: &[f32]) -> (Grid, u8) {
+    // TODO(merge audio) : remplacer par analyse_rhythm pour ne calculer qu'une fois.
+    match auto_sheet_audio::beat_times(samples, SAMPLE_RATE) {
+        Some(beats) => (
+            Grid::from_beats(beats),
+            auto_sheet_audio::meter(samples, SAMPLE_RATE),
+        ),
+        None => (Grid::uniform(0.25), 4),
+    }
+}
+
+fn download_audio(url: &str, directory: &Path) -> Result<PathBuf> {
+    let template = directory.join("audio.%(ext)s");
+    let status = Command::new("yt-dlp")
+        .args([
+            "-f",
+            "bestaudio/best",
+            "-x",
+            "--audio-format",
+            "wav",
+            "--audio-quality",
+            "0",
+            "-o",
+            &template.to_string_lossy(),
+            url,
+        ])
+        .status()
+        .context("yt-dlp introuvable (brew install yt-dlp)")?;
+    if !status.success() {
+        bail!("yt-dlp a échoué ({status})");
+    }
+    let audio = directory.join("audio.wav");
+    if !audio.is_file() {
+        bail!("yt-dlp n'a pas produit {}", audio.display());
+    }
+    Ok(audio)
+}
+
+fn fetch_title(url: &str) -> Option<String> {
+    let output = Command::new("yt-dlp")
+        .args(["--skip-download", "--print", "%(title)s", url])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.lines().last().map(str::to_string)
+}
+
+fn render_outputs(
+    directory: &Path,
+    notes: &[TabNote],
+    midi_notes: &[MidiNote],
+    grid: &Grid,
+    tuning: &Tuning,
+    title: &str,
+    bpm: f64,
+    beats_per_bar: u8,
+) -> Result<ManifestFiles> {
+    let midi = directory.join("transcription.mid");
+    write_midi(midi_notes, bpm, &midi)?;
+    let playback = directory.join("lecture.mid");
+    auto_sheet_render::write_playback_midi(notes, grid, tuning, &playback)?;
+    let musicxml = directory.join("partition.musicxml");
+    auto_sheet_musicxml::write_musicxml(notes, grid, tuning, title, bpm, beats_per_bar, &musicxml)?;
+    let svg = directory.join("partition.svg");
+    let svg_written = render_svg(&musicxml, &svg);
+    let tab = directory.join("tablature.tab");
+    fs::write(
+        &tab,
+        auto_sheet_tab::render_ascii(notes, tuning, Some(beats_per_bar), bpm),
+    )?;
+    let tab_pdf = directory.join("tablature.pdf");
+    auto_sheet_render::tab_to_pdf(notes, grid, tuning, beats_per_bar, title, &tab_pdf)?;
+    let tab_json = directory.join("tablature.json");
+    write_tab_document(&tab_json, notes, grid, tuning, beats_per_bar)?;
+
+    Ok(ManifestFiles {
+        audio: directory
+            .read_dir()?
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .find(|name| name.starts_with("audio.")),
+        midi: "transcription.mid".into(),
+        playback: Some("lecture.mid".into()),
+        musicxml: "partition.musicxml".into(),
+        tab: "tablature.tab".into(),
+        svg: svg_written.then(|| "partition.svg".into()),
+        tab_pdf: Some("tablature.pdf".into()),
+        tab_json: Some("tablature.json".into()),
+    })
+}
+
+fn write_midi(notes: &[MidiNote], bpm: f64, path: &Path) -> Result<()> {
+    use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
+    let ticks_per_beat = 480u16;
+    let beat_seconds = 60.0 / bpm.max(1.0);
+    let mut events: Vec<(u64, u8, u8, u8)> = Vec::new();
+    for note in notes {
+        let start = (note.start / beat_seconds * ticks_per_beat as f64).max(0.0) as u64;
+        let end = (note.end / beat_seconds * ticks_per_beat as f64).max(0.0) as u64;
+        let pitch = note.pitch.clamp(0, 127) as u8;
+        events.push((start, 0x90, pitch, 100));
+        events.push((end, 0x80, pitch, 0));
+    }
+    events.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut track: Vec<TrackEvent> = Vec::new();
+    let tempo_us = (60_000_000.0 / bpm.max(1.0)) as u32;
+    track.push(TrackEvent {
+        delta: 0.into(),
+        kind: TrackEventKind::Meta(MetaMessage::Tempo(tempo_us.into())),
+    });
+    let mut previous = 0u64;
+    for (tick, status, key, velocity) in events {
+        let delta = (tick - previous) as u32;
+        previous = tick;
+        let message = match status {
+            0x90 => MidiMessage::NoteOn {
+                key: key.into(),
+                vel: velocity.into(),
+            },
+            _ => MidiMessage::NoteOff {
+                key: key.into(),
+                vel: velocity.into(),
+            },
+        };
+        track.push(TrackEvent {
+            delta: delta.into(),
+            kind: TrackEventKind::Midi {
+                channel: 0.into(),
+                message,
+            },
+        });
+    }
+    let smf = Smf {
+        header: Header::new(Format::SingleTrack, Timing::Metrical(ticks_per_beat.into())),
+        tracks: vec![track],
+    };
+    let mut buffer = Vec::new();
+    smf.write(&mut buffer)
+        .map_err(|error| anyhow::anyhow!("écriture MIDI : {error}"))?;
+    fs::write(path, buffer)?;
+    Ok(())
+}
+
+fn write_tab_document(
+    path: &Path,
+    notes: &[TabNote],
+    grid: &Grid,
+    tuning: &Tuning,
+    beats_per_bar: u8,
+) -> Result<()> {
+    let mut kept: BTreeMap<(i64, usize), &TabNote> = BTreeMap::new();
+    for note in notes {
+        let key = (note.cell, note.string);
+        match kept.get(&key) {
+            Some(existing) if existing.fret >= note.fret => {}
+            _ => {
+                kept.insert(key, note);
+            }
+        }
+    }
+    let document = TabDocument {
+        tuning: tuning.to_vec(),
+        beats_per_bar: Some(beats_per_bar),
+        cell_ms: Some(round1(60000.0 / (grid.tempo_bpm(None) * 4.0))),
+        beats: grid.beats.clone(),
+        notes: kept
+            .values()
+            .map(|note| TabDocumentNote {
+                cell: note.cell,
+                string: note.string,
+                fret: note.fret,
+                harmonic: note.harmonic,
+            })
+            .collect(),
+    };
+    fs::write(path, serde_json::to_vec_pretty(&document)?)?;
+    Ok(())
+}
+
+fn render_svg(musicxml: &Path, out: &Path) -> bool {
+    let available = Command::new("verovio")
+        .arg("--version")
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false);
+    if !available {
+        eprintln!("verovio introuvable : partition.svg ignoré.");
+        return false;
+    }
+    match Command::new("verovio")
+        .arg("-o")
+        .arg(out)
+        .arg(musicxml)
+        .status()
+    {
+        Ok(status) if status.success() => true,
+        _ => {
+            eprintln!("verovio a échoué : partition.svg ignoré.");
+            false
+        }
+    }
+}
+
+fn rerender(directory: &Path, tuning: Option<Tuning>) -> Result<()> {
+    let manifest_path = directory.join("manifest.json");
+    let data = fs::read(&manifest_path).context("manifeste introuvable")?;
+    let manifest: Manifest = serde_json::from_slice(&data)?;
+    let midi = directory.join(&manifest.files.midi);
+    let midi_notes = read_midi(&midi)?;
+    let tuning = tuning
+        .or_else(|| manifest.tuning.as_ref().and_then(|values| to_tuning(values)))
+        .unwrap_or(STANDARD_TUNING);
+    let (grid, beats_per_bar) = match manifest
+        .files
+        .audio
+        .as_ref()
+        .map(|name| directory.join(name))
+        .filter(|path| path.is_file())
+    {
+        Some(audio) => match auto_sheet_audio::decode_mono(&audio, SAMPLE_RATE) {
+            Ok(samples) => rhythm(&samples),
+            Err(_) => (Grid::uniform(0.25), manifest.beats_per_bar.unwrap_or(4)),
+        },
+        None => (Grid::uniform(0.25), manifest.beats_per_bar.unwrap_or(4)),
+    };
+    let notes = extract_notes(&midi_notes, &tuning, &grid);
+    let bpm = grid.tempo_bpm(None);
+    let staging = staging_dir(directory)?;
+    let files = render_outputs(
+        &staging,
+        &notes,
+        &midi_notes,
+        &grid,
+        &tuning,
+        &manifest.title,
+        bpm,
+        beats_per_bar,
+    )?;
+    let updated = Manifest {
+        source: manifest.source,
+        title: manifest.title,
+        created_at: manifest.created_at,
+        files: ManifestFiles {
+            audio: manifest.files.audio.clone(),
+            ..files
+        },
+        cell_ms: round1(60000.0 / (bpm * 4.0)),
+        note_count: notes.len(),
+        bpm: Some(round1(bpm)),
+        tuning: Some(tuning.to_vec()),
+        beats: grid.beats.clone(),
+        beats_per_bar: Some(beats_per_bar),
+        harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
+    };
+    write_manifest(&staging, &updated)?;
+    publish(directory, &staging)?;
+    println!("Accordage appliqué dans {}.", directory.display());
+    Ok(())
+}
+
+fn render_tab(directory: &Path) -> Result<()> {
+    let manifest: Manifest =
+        serde_json::from_slice(&fs::read(directory.join("manifest.json"))?)?;
+    let document: TabDocument =
+        serde_json::from_slice(&fs::read(directory.join("tablature.json"))?)?;
+    let (notes, grid, tuning) = document.into_notes()?;
+    let beats_per_bar = manifest.beats_per_bar.unwrap_or(4);
+    let bpm = grid.tempo_bpm(None);
+    let staging = staging_dir(directory)?;
+    let tab = staging.join("tablature.tab");
+    fs::write(
+        &tab,
+        auto_sheet_tab::render_ascii(&notes, &tuning, Some(beats_per_bar), bpm),
+    )?;
+    auto_sheet_render::tab_to_pdf(
+        &notes,
+        &grid,
+        &tuning,
+        beats_per_bar,
+        &manifest.title,
+        &staging.join("tablature.pdf"),
+    )?;
+    auto_sheet_render::write_playback_midi(&notes, &grid, &tuning, &staging.join("lecture.mid"))?;
+    write_tab_document(
+        &staging.join("tablature.json"),
+        &notes,
+        &grid,
+        &tuning,
+        beats_per_bar,
+    )?;
+    let mut files = manifest.files.clone();
+    files.tab = "tablature.tab".into();
+    files.tab_pdf = Some("tablature.pdf".into());
+    files.playback = Some("lecture.mid".into());
+    files.tab_json = Some("tablature.json".into());
+    let updated = Manifest {
+        files,
+        cell_ms: round1(60000.0 / (bpm * 4.0)),
+        note_count: notes.len(),
+        bpm: Some(round1(bpm)),
+        beats: grid.beats.clone(),
+        beats_per_bar: Some(beats_per_bar),
+        harmonic_count: Some(notes.iter().filter(|note| note.harmonic).count()),
+        ..manifest
+    };
+    write_manifest(&staging, &updated)?;
+    publish(directory, &staging)?;
+    println!("Tablature régénérée depuis tablature.json.");
+    Ok(())
+}
+
+fn to_tuning(values: &[i32]) -> Option<Tuning> {
+    if values.len() != 6 {
+        return None;
+    }
+    let mut tuning = STANDARD_TUNING;
+    tuning.copy_from_slice(&values[..6]);
+    Some(tuning)
+}
+
+fn write_manifest(directory: &Path, manifest: &Manifest) -> Result<()> {
+    fs::write(
+        directory.join("manifest.json"),
+        serde_json::to_vec_pretty(manifest)?,
+    )?;
+    Ok(())
+}
+
+fn manifest_names(manifest: &Manifest) -> Vec<String> {
+    let mut names = vec![manifest.files.midi.clone(), manifest.files.musicxml.clone(), manifest.files.tab.clone()];
+    names.extend(manifest.files.audio.clone());
+    names.extend(manifest.files.playback.clone());
+    names.extend(manifest.files.svg.clone());
+    names.extend(manifest.files.tab_pdf.clone());
+    names.extend(manifest.files.tab_json.clone());
+    names.push("manifest.json".into());
+    names
+}
+
+fn staging_dir(parent: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(parent).with_context(|| format!("création de {}", parent.display()))?;
+    let directory = parent.join(format!(".auto_sheet-{}", std::process::id()));
+    if directory.exists() {
+        fs::remove_dir_all(&directory)?;
+    }
+    fs::create_dir(&directory)?;
+    Ok(directory)
+}
+
+fn publish(out_dir: &Path, staging: &Path) -> Result<()> {
+    for entry in fs::read_dir(staging)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let destination = out_dir.join(entry.file_name());
+        if destination.exists() {
+            fs::remove_file(&destination).ok();
+        }
+        fs::rename(entry.path(), &destination)
+            .or_else(|_| fs::copy(entry.path(), &destination).map(|_| ()))
+            .with_context(|| format!("publication de {}", destination.display()))?;
+    }
+    fs::remove_dir_all(staging).ok();
+    Ok(())
+}
+
+fn round1(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+fn now_rfc3339() -> String {
+    use time::format_description::well_known::Rfc3339;
+    use time::OffsetDateTime;
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_note_names() {
+        assert_eq!(note_to_midi("D2").unwrap(), 38);
+        assert_eq!(note_to_midi("A2").unwrap(), 45);
+        assert_eq!(note_to_midi("A#3").unwrap(), 58);
+        assert_eq!(note_to_midi("F4").unwrap(), 65);
+        assert!(note_to_midi("H2").is_err());
+    }
+
+    #[test]
+    fn parses_tunings() {
+        assert_eq!(parse_tuning("D2,A2,D3,A3,D4,F4").unwrap(), [38, 45, 50, 57, 62, 65]);
+        assert_eq!(parse_tuning("38,45,50,57,62,65").unwrap(), [38, 45, 50, 57, 62, 65]);
+        assert!(parse_tuning("D2,A2,D3").is_err());
+    }
 }
